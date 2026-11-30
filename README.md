@@ -4,9 +4,7 @@ A base-PS5 build of [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg),
 with an experimental firmware 9.60 profile and diagnostic output grouped in
 `/data/fg/`.
 
-**Download and use [BasePS5-FrameGen.elf](https://github.com/bornaradusin/BasePS5-FrameGen/releases/download/v0.1.0/BasePS5-FrameGen.elf).** It is the
-same binary as the tested `baseps5-mvfg-fw960-grouped-logs-EXPERIMENTAL.elf`;
-only the filename changed.
+**Download and use [BasePS5-FrameGen.elf](https://github.com/bornaradusin/BasePS5-FrameGen/releases/download/v0.1.0/BasePS5-FrameGen.elf).** 
 
 ## Downloads and source
 
