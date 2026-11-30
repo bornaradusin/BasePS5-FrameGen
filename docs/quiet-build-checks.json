@@ -1,0 +1,25 @@
+{
+  "payload_sha256": "391f61ee01fc75dfd50b1af541cb0e1dd3902ee3ce938d3d9041378de8cc504a",
+  "bytes": 21357552,
+  "logging": "quiet",
+  "data_directory": "/data/ps5-lsfg",
+  "status_files_required": false,
+  "completion_signal": "alloc_shared.called + alloc_shared.call_result",
+  "required_imports_verified": true,
+  "pacing_shader_hook_shared_state_hashes_unchanged": {
+    "native/m3b3/loop_label_inline.inc": "dc326e406b983f9e459986f6e97428e72da1167818f5eb735f528199898f10eb",
+    "native/m3b3/mvfg.inc": "721da25f247aa197fa4a5cc6353045141e410f67483eea2d568631c60789c0fd",
+    "native/m3b3/mvfg_spv.h": "c39ddbc56e395671d5ef4568657c5fada2400ca4af1017654c1a010a3bf088b8",
+    "native/m3b3/mvview_spv.h": "60767f1ed7e1f23666a781d3a651586a52c2fb47bc51b009390a23a898bb38cc",
+    "native/m3b2/alloc_shared.h": "282ba26ffa63046f515d1275ce0412a4c8fcd4cb921ecfbba8c582b89f96a6e2",
+    "native/m2r/reg_shared.h": "808ebeb235bbd3237a8513ddf83aeb542df465b33790b6a532cde0536dbc0987",
+    "native/m2r/reghook.c": "ceb3e33c2f6feec7fedce32d37c99f11577180b5f48efbe751e109f0967b9450",
+    "native/m2r/reghook_blob.h": "bfae715ba4a8fb38a89600885a61a95b12c3ccfa61800bc11c0866348e912dec"
+  },
+  "console_tested": false,
+  "previous_working_build_sha256": "24309538b4c6717e3babad99a19550492b410b74f21e4194c9960d9040fad116",
+  "modes": "30->60 at 60 Hz; 40->120 at 120 Hz (latter unverified on user setup)",
+  "firmware_hook_host_tests": "passed",
+  "file_policy_host_tests": "passed",
+  "cleanup_host_tests": "passed"
+}

@@ -1,0 +1,17 @@
+{
+  "payload_sha256": "24309538b4c6717e3babad99a19550492b410b74f21e4194c9960d9040fad116",
+  "payload_bytes": 21374072,
+  "module_sha256": "a79b3271a5c0245654e8884f3a30de9c4bc97a4e9a9e53975dafc73de6059e6b",
+  "data_directory": "/data/ps5-lsfg",
+  "mvfg_marker": "/data/ps5-lsfg/mvfg",
+  "module_sdk": "ps5-payload-sdk v0.42",
+  "loader_sdk": "ps5-payload-sdk v0.50",
+  "compiler": "Debian LLVM/LLD 19.1.7",
+  "ps5sx2_commit": "6ca7271e90ae0b7907d602fdd2543ba1796edfb6",
+  "console_tested": true,
+  "previous_tested_payload_sha256": "45a036b1a58845cf695f492702b40b17f8b7638354d427a1d8dd40dc8c39af42",
+  "fixes_payload_sha256": "bf6864360a5da1f091a25d1dee76afc4327caf73aeaa6e4f2fd0f4daedf5679f",
+  "change": "Restore required sceAgcCbNop SDK import; validate native imports and diagnose real-only fallback.",
+  "console_tested_by": "user",
+  "user_report": "Corrected ELF works fine; no fresh FPS measurements supplied."
+}

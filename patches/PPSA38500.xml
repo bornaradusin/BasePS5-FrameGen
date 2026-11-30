@@ -1,0 +1,279 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Patch>
+  <TitleID>
+    <ID>PPSA38500</ID>
+  </TitleID>
+  <Metadata Title="Grand Theft Auto VI" Name="Close Game error fix" Note="Original EizoVoid close-game fix from your supplied XML. Distinct from the runtime patcher close fix; do not combine competing close-game fixes." Author="EizoVoid" PatchVer="2.1" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x069743b2" Value="01" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="First person" Note="Press R3 + D-pad Right to switch between first and third person on foot. Original supplied patch; frame-generation compatibility not established." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x093692e0" Value="8b839800000080bbd4000000010f845b5ac5fb48837d80000f845a4dc5fb80bbd0000000000f854d4dc5fb6683bbd6000000000f853f4dc5fb8b0d41a30f0581e10024000081f9002400000f85274dc5fb8b0d2da30f0581e10024000081f9002400000f840f4dc5fb810d11a30f050024000085c00f84935bc5fb83f8020f85f44cc5fb48b9000000000200000048898b9800000031c0e9dc4cc5fb" />
+      <Line Type="bytes" Address="0x04fbe045" Value="e996b23a049090909090909090909090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No Vignette" Note="Removes the dark corners when driving fast or aiming." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x00e724cd" Value="e93101000090" />
+      <Line Type="bytes" Address="0x00e722af" Value="e9a400000090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No depth of field" Note="Turns off depth-of-field blur." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x044252bb" Value="00" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Skip intro logos" Note="Skips the Rockstar logo movie at startup." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x04877f43" Value="c7470801000000eb0f" />
+      <Line Type="bytes" Address="0x04877f50" Value="817f04a45f0e057502ebe8e940e8ffff" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Weather fix" Note="Original v2.0 from your most recent XML: picks seasons from in-game month. KEEP OFF with the frame-generation ELF: project documents a Weather-fix code-area conflict." Author="idarius, ZiZc3" PatchVer="2.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x09369400" Value="488b15c1dc82048b0dcb32d80483f90b772affc183f90c720231c969c9ab000000c1e909440fb70594dc82044439c1730b48c1ea2048c1e2204809ca498917e9ccdf57f8" />
+      <Line Type="bytes" Address="0x018e7406" Value="e9f51fa8070f1f440000" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No clothing" Note="Hold D-pad Down + press R3: clothes off / back on. Original v1.0 from your most recent XML; frame-generation compatibility not established." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x09369800" Value="e84b7809f7b80000000085c07545488d151b9e0f05b9040000008b423025004400003d00440000751a8b423425004400003d00440000740b814a340044000031c0eb104881c2c0050000ffc975cce9ad29d1fd535541544155415641574883ec404189c74c8b254524d7044d85e40f84c5010000498b04244c89e7be59168294ff501084c00f84ae010000488b0dee35d8044c89e0482b0131d28b710848f7f625ffff0100488b4920ba0000feff23148109c24189d589c583e57f81cd80000000488d3d88f21802e8837709f741beffffffff8b0d93cc1902488d1590cc190231db39cb7332807a7a017521807a7d00751b0fb64260a8807413440fb7727841c1e6104109de4889542408eb0b4881c280000000ffc3ebca488d3d31f21802e8dc7609f74183feff743c488b54240840386a60740ec64260024489f7e84f24a4f9eb234183ff010f84ec000000c64260024489f7e8230100004489f7e898010000e9d30000004183ff020f84c90000004889e7488d742404ba02000000e8eefea3f98b1c246683fbff0f84aa00000089dfe8e600000085c00f848d0000004c89e789deba02000000e8032ba4f984c0747a0fb7c3c1e007488d0db2cb190240886c01604889e7488d742404ba02000000e89bfea3f98b1c246683fbff745b89dfe89700000085c074424c89e789de31d2e8bb2aa4f984c07432be00000000e849000000be00000000e83f000000be00000000e835000000be00000000e82b0000008b3c24e8d0000000eb0e807c240400750789dfe85723a4f94883c440415f415e415d415c5d5be9b427d1fd85f6742b53415441554189f441bd10000000488d7c24204489e631d2e8a326a4f984c0740541ffcd75e8415d415c5bc3534154415589fb488d3dc6f01802e8c17509f74531ed0fb7c33b05d1ca19027347c1e0074c8d25c9ca19024901c489d8c1e81066413b442478752d41807c247c00752541833c24007412498b3c24418b742408e81cca80fa84c0750c41c644247b0141bd01000000488d3d65f01802e8107509f74489e8415d415c5bc3534883ec6089fb44896c2448895c244c895c2450488d44244848890424488d05b36ed4fe4889442408488d05b72b68fb4889442410488d059b7709f74889442418488d4424504889442420488d056558d4fe4889442428488d05e9d252f74889442430488d056d7709f7488944243889dfbe01000000e8fce8cdfc4883c4605bc3" />
+      <Line Type="bytes" Address="0x0707c1fb" Value="e900d62e02" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Mandy replaces Lucia" Note="Play as Mandy instead of Lucia. Original supplied patch; frame-generation compatibility not established." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x09369700" Value="e89b4c1df8448b05f8805f054585c00f848c00000048bf387790b3fd0b4695e8820000004885c07478448b084489c981e1ffff3f0081f9ffff3f007464488b1534e97e054885d2745889c8c1e8030fb6040289ca83e2070fa3d07345488b35f5e87e054885f674398b05f2e87e05480fafc1488b34064885f6742648bf5698953fb4b6136be81c0000004885c0741248397e60740448897e604439087403448908e9eb2a1df84889f831d249f7f0486bd2584c8d154f805f054901d2418b4a044d8b5a184d8b520831c04d85d274194d85db741431d239ca730e49393cd27404ffc2ebf2498d0493c3" />
+      <Line Type="bytes" Address="0x0153c28c" Value="e96fd4e207" />
+      <Line Type="bytes" Address="0x09369b80" Value="488b052921d7044885c07505e9bf7409f7535541544155415641574883ec28574883ec08e8a77409f74c8b250021d7044d85e40f84b3020000498b04244c89e7be59168294ff501084c00f849c020000498b4424204885c00f848e0200008b981c02000085db0f8480020000488b0d3d2b1a024885c90f84700200008b1185d20f84660200004189d0ffca488b49084885c90f845402000089de21d64c8d0c764e8d0cc9458b114585d20f843c0200004139da740effc621d641ffc875dee929020000418b490c4d8b7110894c241c4d85f60f84140200004c89f285c90f8409020000817a04c0e9418274084883c220ffc9ebe741bfc0e94182418bbc249c000000e899b861f74885c00f84dc0100004889c331ed4531ed443bab600100007328e8140200004d85c97419418b41104439f80f84b4010000e8d10100007505bd0100000041ffc5ebcf85ed0f849b010000488d3d78ee1802e8737309f7488b3d8c5e5f05bec0e94182e832058afa4885c0746983783c007463488b3d705e5f05bec12c17dee816058afa4885c0744d83783c0074478b0d51c81902488d154ec8190231f639ce7345807a7a017526807a7e007520448b424c4c8b4a504d85c974134585c0740e45393974114983c10841ffc8ebed4883ea80ffc6ebc8488d3deded1802e8987209f7e9ff000000488d3ddced1802e8877209f7488b0d0031d8044c89e0482b0131d28b710885f60f84d900000048f7f625ffff0100488b4920ba0000feff23148109c289542418488d7c2410488d742414ba02000000e8affaa3f98b6c24106683fdff0f849d00000089efe81401000085c00f84800000004c89e789ee31d2e8c626a4f984c074704531ed443bab600100007333e8bb0000004d85c97424418b4110e881000000751989442428418b3989eee8b3aaccfc8b7c242889eee8a8aaccfc41ffc5ebc4c7442420c0e94182c744242400000000488d7c242089ee31d231c9e893abccfc84c0740d89ef8b742418e80b010000eb0e807c241400750789efe8241fa4f9488b7c2408e88a7109f74883c4085f4883c428415f415e415d415c5d5be9fefcffff85c074244439f8741f3d7406de42741b8b4c24244c89f285c9740d394204740b4883c220ffc9ebef83c901c34489e841b8abaaaaaa490fafc048c1e8218d0c404489ea29ca4c8b8cc3680100004d85c97409488d14924d8b4cd108c3534154415589fb488d3d58ec1802e8537109f74531ed0fb7c33b0563c619027347c1e0074c8d255bc619024901c489d8c1e81066413b442478752d41807c247c00752541833c24007412498b3c24418b742408e8aec580fa84c0750c41c644247b0141bd01000000488d3df7eb1802e8a27009f74489e8415d415c5bc3534883ec6089fb89742448895c244c895c2450488d44244848890424488d05466ad4fe4889442408488d054a2768fb4889442410488d052e7309f74889442418488d4424504889442420488d05f853d4fe4889442428488d057cce52f74889442430488d05007309f7488944243889dfbe01000000e88fe4cdfc4883c4605bc3" />
+      <Line Type="bytes" Address="0x0707c29b" Value="e8e0d82e02" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No lens flare" Note="Removes lens flares from the sun and lights." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x00e727e9" Value="c5fa100577a34509e9f607000090909090909090909090" />
+      <Line Type="bytes" Address="0x00e72ff4" Value="94ade917" />
+      <Line Type="bytes" Address="0x00e7300e" Value="94ade917" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="1080p" Note="Renders at 1080p instead of 1440p. Choose this OR one Internal resolution option; not both." Author="ZiZc3, HSgod" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x066eadc0" Value="c787900000000000003fc787940000000000003fc3" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="60 FPS" Note="Original FPS unlock. Requires 120 Hz output as described by its author. KEEP OFF with the 30-to-60 frame-generation ELF." Author="Criminal" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x04373ef3" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="40 FPS" Note="Original 40 FPS patch; requires active 120 Hz output. Choose this OR 60 FPS. KEEP OFF with the 30-to-60 frame-generation ELF." Author="ZiZc3, Criminal, HSgod" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b82800000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b8280000006690" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x04373ef3" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x04373e57" Value="c605aa7c840a03" />
+      <Line Type="bytes" Address="0x044d2bc8" Value="c605398f6e0a03" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="HSgod v1.15 | PS5 | 60 FPS | Balanced" Note="Original bundled preset. Choose ONE HSgod preset; do not combine with separate FPS/resolution patches. KEEP OFF with the 30-to-60 frame-generation ELF." Author="HSgod (graphics); local XML conversion" PatchVer="1.15" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b83c00000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b83c0000006690" />
+      <Line Type="bytes" Address="0x04373ecd" Value="b8b80b000090" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab49c" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x066eadc0" Value="b80000003f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b80000003fc5f96ec0eb37" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="HSgod v1.15 | PS5 | 40 FPS | 120 Hz display" Note="Original bundled preset. Choose ONE HSgod preset; do not combine with separate FPS/resolution patches. KEEP OFF with the 30-to-60 frame-generation ELF. Requires active 120 Hz output." Author="HSgod (graphics); local XML conversion" PatchVer="1.15" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b82800000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b8280000006690" />
+      <Line Type="bytes" Address="0x04373ecd" Value="b8b80b000090" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab49c" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x066eadc0" Value="b8cdcc0c3f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b8cdcc0c3fc5f96ec0eb37" />
+      <Line Type="bytes" Address="0x048a326e" Value="78" />
+      <Line Type="bytes" Address="0x048a3288" Value="79" />
+      <Line Type="bytes" Address="0x0891c81e" Value="78" />
+      <Line Type="bytes" Address="0x0891c838" Value="79" />
+      <Line Type="bytes" Address="0x0892228c" Value="78" />
+      <Line Type="bytes" Address="0x089222a7" Value="79" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="HSgod v1.15 | PS5 | 60 FPS | 1440p monitor" Note="Original bundled preset. Choose ONE HSgod preset; do not combine with separate FPS/resolution patches. KEEP OFF with the 30-to-60 frame-generation ELF." Author="HSgod (graphics); local XML conversion" PatchVer="1.15" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b83c00000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b83c0000006690" />
+      <Line Type="bytes" Address="0x04373ecd" Value="b8b80b000090" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab49c" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x04373db4" Value="b8000a000090" />
+      <Line Type="bytes" Address="0x04373dc9" Value="b8a005000090" />
+      <Line Type="bytes" Address="0x04373dd7" Value="b9a005000090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="HSgod v1.15 | PS5 Pro | 60 FPS | Balanced" Note="Original bundled preset. Choose ONE HSgod preset; do not combine with separate FPS/resolution patches. KEEP OFF with the 30-to-60 frame-generation ELF." Author="HSgod (graphics); local XML conversion" PatchVer="1.15" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b83c00000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b83c0000006690" />
+      <Line Type="bytes" Address="0x04373ecd" Value="b8b80b000090" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab49c" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x066eadc0" Value="b8cdcc0c3f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b8cdcc0c3fc5f96ec0eb37" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="HSgod v1.15 | PS5 Pro | 40 FPS | 120 Hz display" Note="Original bundled preset. Choose ONE HSgod preset; do not combine with separate FPS/resolution patches. KEEP OFF with the 30-to-60 frame-generation ELF. Requires active 120 Hz output." Author="HSgod (graphics); local XML conversion" PatchVer="1.15" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b82800000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b8280000006690" />
+      <Line Type="bytes" Address="0x04373ecd" Value="b8b80b000090" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab49c" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x066eadc0" Value="b89a99193f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b89a99193fc5f96ec0eb37" />
+      <Line Type="bytes" Address="0x048a326e" Value="78" />
+      <Line Type="bytes" Address="0x048a3288" Value="79" />
+      <Line Type="bytes" Address="0x0891c81e" Value="78" />
+      <Line Type="bytes" Address="0x0891c838" Value="79" />
+      <Line Type="bytes" Address="0x0892228c" Value="78" />
+      <Line Type="bytes" Address="0x089222a7" Value="79" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="HSgod v1.15 | PS5 Pro | 60 FPS | Performance, half-res RT" Note="Original bundled preset. Choose ONE HSgod preset; do not combine with separate FPS/resolution patches. KEEP OFF with the 30-to-60 frame-generation ELF." Author="HSgod (graphics); local XML conversion" PatchVer="1.15" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373e51" Value="b83c00000090" />
+      <Line Type="bytes" Address="0x044d2be1" Value="b83c0000006690" />
+      <Line Type="bytes" Address="0x04373ecd" Value="b8b80b000090" />
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090" />
+      <Line Type="bytes" Address="0x0afab49c" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39" />
+      <Line Type="bytes" Address="0x066eadc0" Value="b80000003f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b80000003fc5f96ec0eb37" />
+      <Line Type="bytes" Address="0x06726444" Value="31c990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Keep cheatsactive off when entering cheat codes. lets u AutoSave mission" Note="Original experimental mission-save patch from your supplied XML. Use a spare story save slot." Author="EizoVoid" PatchVer="0.3" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x06f8e34f" Value="488b038b3831c081ff0da1ae2774086a015ee88ac2300089c1488b43084889084c89f7" />
+      <Line Type="bytes" Address="0x06f8e3af" Value="488b038b3881ff0da1ae2774086a015ee8ac1647fb4c89f7eba990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Uncensored" Note="Original option from your earlier supplied XML. For Australia/New Zealand copies; story mode only. Restored items have no inventory icon." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0887b8a4" Value="400fb6cf80cd1090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="the game" Name="GPU memory -1 GiB (base PS5 frame generation)" Note="Base PS5: makes the game's single 6236 MiB GPU memory block 1 GiB smaller, so the frame generation's display buffers and memory fit (a base PS5 has ~76 MiB spare, and the game stops at startup without this). Tested on a base PS5, 11.40: plays normally, frame generation runs at stock resolution. Not needed on a PS5 Pro." Author="ps5-mvfg" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0107a3e1" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x0107a627" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x0188f3b7" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x068a230e" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x06ba2cf2" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x08880de4" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x088811d7" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x089443a4" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x08f032ec" Value="0000c04501000000" />
+      <Line Type="bytes" Address="0x08f03968" Value="0000c04501000000" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Motion blur off (v1.18 graphics only)" Note="EXPERIMENTAL / UNTESTED XML conversion. Disables both motion-blur sites. Does not alter FPS or resolution." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04467792" Value="30c090909090" />
+      <Line Type="bytes" Address="0x068bbf36" Value="30c090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Shadows level 1 (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. 1280 shadow map. Matches low_shadows=1. Enable only one Shadows level." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04374417" Value="b80100000090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Shadows level 2 (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. 1280 shadow map + fast soft shadows. Matches low_shadows=2. Enable only one Shadows level." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04374417" Value="b80100000090" />
+      <Line Type="bytes" Address="0x04374350" Value="31c090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Shadows level 3 (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. 1280 shadow map + fast soft shadows + RT shadows off. Matches low_shadows=3. Enable only one Shadows level." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04374417" Value="b80100000090" />
+      <Line Type="bytes" Address="0x04374350" Value="31c090909090" />
+      <Line Type="bytes" Address="0x045bc678" Value="b10090909090" />
+      <Line Type="bytes" Address="0x0332e07d" Value="b10090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Lower reflection maps (v1.18 graphics only)" Note="EXPERIMENTAL / UNTESTED XML conversion. Matches low_reflections=1; described by runtime patcher as reflection maps 256 to 128." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373f11" Value="39c09090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Lower volumetrics (v1.18 graphics only)" Note="EXPERIMENTAL / UNTESTED XML conversion. Matches low_volumetric=1; lowers both cloud/fog quality sites." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x043741b9" Value="31c090909090" />
+      <Line Type="bytes" Address="0x043741c5" Value="31c090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Lighter RT BVH (v1.18 graphics only)" Note="EXPERIMENTAL / UNTESTED XML conversion. Matches low_bvh=1; changes the geometry-tree quality setting." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x0437444f" Value="31c090909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="LOD 50% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Draw-distance scale. Enable only one LOD entry; lower values may cause more visible pop-in." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373f47" Value="b80000003fc5f96ec08905b229820990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="LOD 60% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Draw-distance scale. Enable only one LOD entry; lower values may cause more visible pop-in." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373f47" Value="b89a99193fc5f96ec08905b229820990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="LOD 70% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Draw-distance scale. Enable only one LOD entry; lower values may cause more visible pop-in." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373f47" Value="b83333333fc5f96ec08905b229820990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="LOD 80% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Draw-distance scale. Enable only one LOD entry; lower values may cause more visible pop-in." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373f47" Value="b8cdcc4c3fc5f96ec08905b229820990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="LOD 90% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Draw-distance scale. Enable only one LOD entry; lower values may cause more visible pop-in." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x04373f47" Value="b86666663fc5f96ec08905b229820990" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Internal resolution 50% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Fixed nominal 50% linear scale of game output. 50% of 4K is 1920x1080. Does not alter FPS or output resolution. Choose only one resolution patch, including your existing 1080p option. Unlike v1.18 runtime settings, this fixed preset does not calculate nearby mod-4 dimensions or memory requirements." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x066eadc0" Value="b80000003f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b80000003fc5f96ec0eb37" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Internal resolution 55% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Fixed nominal 55% linear scale of game output. 50% of 4K is 1920x1080. Does not alter FPS or output resolution. Choose only one resolution patch, including your existing 1080p option. Unlike v1.18 runtime settings, this fixed preset does not calculate nearby mod-4 dimensions or memory requirements." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x066eadc0" Value="b8cdcc0c3f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b8cdcc0c3fc5f96ec0eb37" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Internal resolution 60% (choose ONE)" Note="EXPERIMENTAL / UNTESTED XML conversion. Fixed nominal 60% linear scale of game output. 50% of 4K is 1920x1080. Does not alter FPS or output resolution. Choose only one resolution patch, including your existing 1080p option. Unlike v1.18 runtime settings, this fixed preset does not calculate nearby mod-4 dimensions or memory requirements." Author="HSgod (original runtime patcher); local XML conversion" PatchVer="1.18" AppVer="01.002.001" AppElf="eboot.bin" ImageBase="0x00400000">
+    <PatchList>
+      <Line Type="bytes" Address="0x066eadc0" Value="b89a99193f898790000000898794000000c3" />
+      <Line Type="bytes" Address="0x066e6bc5" Value="b89a99193fc5f96ec0eb37" />
+    </PatchList>
+  </Metadata>
+</Patch>
