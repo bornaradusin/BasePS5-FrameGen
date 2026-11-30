@@ -23,6 +23,8 @@ The 9.60 result above is for 60 FPS. The 120 FPS mode has not been confirmed on 
 Load `BasePS5-FrameGen.elf` with the game closed, then start the game. All files use **`/data/ps5-lsfg/`**. The quiet build keeps `fg-loader.txt` and creates error/crash logs only when needed. Routine diagnostics and status files are removed; keep your DLL, `module.img` and settings.
 The XML targets **PPSA38500 / version 01.002.001**.
 
+**THIS WAS SIMPLY MADE AS I WAS TOO EAGER TO WAIT, I HAVE A PS5 BASE FAT WITH 9.60FW AND EVERYTHING IS SORROUNDING THIS, IT COULD VERY WELL WORK ON OTHER FIRMWARES BUT IS PROVIDED AS-IS!**
+
 ## Credits
 
 - **[Swordpdf / ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg)** — original frame-generation project.
