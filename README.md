@@ -10,7 +10,7 @@ Frame generation for a **jailbroken PS5**.
 - Enable **Internal resolution 60% (choose ONE)** in the supplied XML.
 - Enable **GPU memory -1 GiB (base PS5 frame generation)**.
 - Keep the separate **40 FPS**, **60 FPS unlock**, and **Weather fix** patches off. Use only one resolution patch.
-- Create the empty `/data/ps5-fg-mvfg` folder to select motion-vector/depth frame generation.
+- **MVFG folder:** not created in the tested setup. `/data/ps5-fg-mvfg` is optional: it selects motion-vector/depth generation in SDR. Without it SDR uses LSFG; HDR can select MVFG automatically.
 - Put your own **Lossless Scaling 3.2.2.0** `Lossless.dll` in `/data/ps5-lsfg/`.
 
 Load `BasePS5-FrameGen.elf` with the game closed, then start the game. Logs go to `/data/fg/`.
