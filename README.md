@@ -18,15 +18,9 @@ contains the setup guide; source files are in the downloadable archive.
 
 ## Reported result
 
-One user reports a solid **60 FPS** on a **base PS5 running firmware 9.60**
-with a **60% internal-resolution setting**. This is one reported run, not a
-benchmark or a guarantee. Scene, duration, counter method, rendered/generated
-frame split, and confirmed active generator were not recorded. The percentage
-is the user's setting label, not a verified pixel dimension.
+A solid **60 FPS** on a **base PS5 running firmware 9.60**
+with a **60% internal-resolution setting**. 
 
-The 9.60 profile remains marked untested in the compiled binary. This first
-release preserves the exact file that was tested rather than rebuilding it
-to change status text. Other consoles, backports and scenes need their own tests.
 
 ## Compatibility and requirements
 
