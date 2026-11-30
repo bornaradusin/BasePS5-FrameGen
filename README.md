@@ -4,7 +4,14 @@ Frame generation for a **jailbroken PS5**.
 
 **Tested on a base PS5 running firmware 9.60 with 60% internal resolution: reported solid 60 FPS.**
 
-## Settings for 30 → 60 FPS
+## Frame-generation modes
+
+- **30 → 60 FPS:** normal 30 FPS game mode and 60 Hz output.
+- **40 → 120 FPS:** matching 40 FPS game patch and a compatible **120 Hz** display/output.
+
+The 9.60 result above is for 60 FPS. The 120 FPS mode has not been confirmed on that setup.
+
+## Tested 60 FPS settings
 
 - PS5 output: **60 Hz**; normal **30 FPS** game mode.
 - Enable **Internal resolution 60% (choose ONE)** in the supplied XML.
@@ -13,7 +20,7 @@ Frame generation for a **jailbroken PS5**.
 - **MVFG folder:** not created in the tested setup. `/data/ps5-lsfg/mvfg` is an optional **empty file**, not another folder: it selects motion-vector/depth generation in SDR. Without it SDR uses LSFG; HDR can select MVFG automatically.
 - Put your own **Lossless Scaling 3.2.2.0** `Lossless.dll` in `/data/ps5-lsfg/`.
 
-Load `BasePS5-FrameGen.elf` with the game closed, then start the game. All DLL, module, logs, captures and setting files are kept in **`/data/ps5-lsfg/`**.
+Load `BasePS5-FrameGen-Quiet.elf` with the game closed, then start the game. All files use **`/data/ps5-lsfg/`**. The quiet build keeps `fg-loader.txt` and creates error/crash logs only when needed. Routine diagnostics and status files are removed; keep your DLL, `module.img` and settings.
 The XML targets **PPSA38500 / version 01.002.001**.
 
 ## Credits
@@ -23,6 +30,6 @@ The XML targets **PPSA38500 / version 01.002.001**.
 - **lsfg-vk and Eden Emulator Project** — LSFG backend.
 - **ZiZc3, Criminal, HSgod, EizoVoid and idarius** — XML patch contributions, as credited in the file.
 
-The single-folder rebuild needs a fresh console test; the 60 FPS report above is from the earlier build.
+The corrected single-folder build was confirmed working. This quiet-logging update needs a fresh console test.
 
 GPL-3.0-or-later. Original license notices are retained in the source archive. Lossless.dll is not included.
