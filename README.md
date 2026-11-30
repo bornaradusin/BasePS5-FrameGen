@@ -16,7 +16,7 @@ The 9.60 result above is for 60 FPS. The 120 FPS mode has not been confirmed on 
 - PS5 output: **60 Hz**; normal **30 FPS** game mode.
 - Enable **Internal resolution 60% (choose ONE)** in the supplied XML.
 - Enable **GPU memory -1 GiB (base PS5 frame generation)**.
-- Keep the separate **40 FPS**, **60 FPS unlock**, and **Weather fix** patches off. Use only one resolution patch.
+- Keep the separate **40 FPS**, **60 FPS unlock** off. The xml has loads of options so play around and see what looks best for you.
 - **MVFG folder:** not created in the tested setup. `/data/ps5-lsfg/mvfg` is an optional **empty file**, not another folder: it selects motion-vector/depth generation in SDR. Without it SDR uses LSFG; HDR can select MVFG automatically.
 - Put your own **Lossless Scaling 3.2.2.0** `Lossless.dll` in `/data/ps5-lsfg/`.
 
