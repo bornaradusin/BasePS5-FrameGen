@@ -20,7 +20,7 @@ The 9.60 result above is for 60 FPS. The 120 FPS mode has not been confirmed on 
 - **MVFG folder:** not created in the tested setup. `/data/ps5-lsfg/mvfg` is an optional **empty file**, not another folder: it selects motion-vector/depth generation in SDR. Without it SDR uses LSFG; HDR can select MVFG automatically.
 - Put your own **Lossless Scaling 3.2.2.0** `Lossless.dll` in `/data/ps5-lsfg/`.
 
-Load `BasePS5-FrameGen-Quiet.elf` with the game closed, then start the game. All files use **`/data/ps5-lsfg/`**. The quiet build keeps `fg-loader.txt` and creates error/crash logs only when needed. Routine diagnostics and status files are removed; keep your DLL, `module.img` and settings.
+Load `BasePS5-FrameGen.elf` with the game closed, then start the game. All files use **`/data/ps5-lsfg/`**. The quiet build keeps `fg-loader.txt` and creates error/crash logs only when needed. Routine diagnostics and status files are removed; keep your DLL, `module.img` and settings.
 The XML targets **PPSA38500 / version 01.002.001**.
 
 ## Credits
