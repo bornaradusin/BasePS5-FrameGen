@@ -85,8 +85,6 @@ The **BASE 60** preset selects:
 | Character Guard | **Off** |
 | Sharpness and colour processing | **Off** |
 
-An earlier custom build delivered user-reported **solid 60 FPS on a base PS5 running firmware 9.60**, using LSFG, 60% internal resolution, 80% draw distance and 60 Hz output. This is an earlier result, not a benchmark of every v0.4.0 generator.
-
 Internal resolution offers **Stock and 25–65% in 5% steps**. It scales the internal render target rather than the TV's resolution. Draw distance offers **Stock, 50, 60, 70, 75, 80, 90 and 100%**; lower values reduce distant detail and may increase pop-in.
 
 Existing choices are preserved until changed. On a fresh configuration, resolution defaults to **60%** and draw distance to **Stock**; selecting **BASE 60** sets draw distance to **80%**. Vignette, depth of field, lens flare and motion blur have On/Off controls.
@@ -118,10 +116,6 @@ The new MOTION sharpening path can look slightly softer during movement. The per
 The one-pending-frame threshold near 60 Hz, LSFG default, BASE 60 preset, weather fix, visual settings, automatic memory patch and launcher retry fix are retained. Existing settings remain in **`/data/ps5-lsfg/`**; allocation failures append to the existing error log.
 
 v0.4.0 features remain available: four generators, RCAS/colour controls, compact menu, flat custom presets, background settings handling, refresh measurement, startup waits and game-speed safeguards.
-
-## Testing status
-
-The v0.5.0 release passed **build checks, host regression tests and validation of 31 shader modules**. Console testing of this custom release is pending. Upstream v0.8 was tested on a PS5 Pro / 13.00 in SDR; base PS5 and HDR were not tested for that upstream release.
 
 FSR3 is not confirmed faster than LSFG on this setup. Compare generators using the same settings and location. New picture-processing options may increase GPU workload; performance gains are not guaranteed.
 
