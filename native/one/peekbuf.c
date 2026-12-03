@@ -3,6 +3,7 @@
  * from the addresses in the launch hook's reg_shared and writes /data/ps5-lsfg/peek.bin:
  *   for each of the three buffers: 1 MiB from its start, 1 MiB from its middle (6 MiB in all),
  * and prints the top-byte statistics the module's HDR detection uses. Nothing in the game is written. */
+#include <sys/stat.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -63,6 +64,7 @@ static pid_t find_game(void) {
 }
 
 int main(void) {
+    (void)mkdir("/data/ps5-lsfg", 0777); /* every log goes here */
     static const uint8_t caps[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
                                      0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
     const pid_t self = getpid();

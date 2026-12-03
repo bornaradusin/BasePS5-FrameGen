@@ -1,0 +1,178 @@
+/* menu_preview.cpp - run the in-game menu's console code (menu_draw.h) on a PC: one frame in the display buffers'
+ * layout (3840 x 2176, 64KB_R_X tiles) through md_render + md_convert + md_copy_frame, as show() does on the console.
+ * menu_preview.py builds and drives it (PNG in, PNG out, SDR and HDR).
+ *   menu_preview <sel> <hdr 0|1> <values, one digit an item in IT_* order> <frame-in.raw> <frame-out.raw> [page 0-5]
+ *                [output the game runs at: 0 1440p, 1 4K; default: the Output row's value]
+ *                [the render the game launched with: 0 1440p, 1 1080p, -1 no Render resolution row; default 0]
+ *                (the output first, then the launch render)
+ * Pages: 0 main, 1 tuning, 2 game patches, 3 your XML patches with sample entries (the console builds it from the
+ * payload's list, menu.inc), 4 the same page with no patches found, 5 upscaling (the menu's page 4: Upscaler digit 0 OFF
+ * greys the Render resolution row, 1 GAME TAA). The Preset row lists the four built-in presets and
+ * a sample of the players' own; its digit past them shows CUSTOM.
+ * The raw frames are linear (row-major) 3840 x 2176 texels of 4 bytes, in the display format. */
+#include <chrono>
+#include <stdlib.h>
+
+#include "menu_draw.h"
+
+#define FW 3840u
+#define FH 2176u
+
+/* pages 0-2 as menu.inc's menu_refresh builds them, with sample presets */
+static void page_samples(const int *v, bool hdr, int out_now, int render_top)
+{
+    md_state s = {};
+    for (int id = 0; id < IT_COUNT; id++)
+        s.v[id] = v[id];
+    s.hdr = hdr;
+    static const char *const NAMES[] = {"BASE 60", "QUALITY", "PERFORMANCE", "LIGHT", "NIGHT DRIVE", "CUSTOM"};
+    s.npresets = 5;
+    for (int k = 0; k < 6; k++)
+        s.preset_names[k] = NAMES[k];
+    static const char *const HELP[] = {
+        "Recommended for this PS5 Pro and its 120 Hz screen:\nSets 40→120 · MOTION · sharp LOW · blur OFF",
+        "The sharpest picture (FSR3 on a Pro, MOTION on a base):\nSets 40→120 · FSR3 · sharp MED · color SUBTLE · blur OFF",
+        "FSR3 with no picture processing:\nSets 30→60 · FSR3 · sharp OFF",
+        "The lightest on the GPU: LSFG at half flow, no sharpening:\nSets 40→120 · LSFG · sharp OFF · flow 50% · blur OFF",
+        "Yours, from /data/ps5-lsfg/fg-presets/night-drive.txt:\nSets FSR3 · sharp MED · color CINEMA",
+        "Your own mix. Left / right picks a preset (presets\nleave the overlay, skip intro and XML patches alone)."};
+    const int p = v[IT_PRESET] >= 0 && v[IT_PRESET] <= 4 ? v[IT_PRESET] : 4;
+    s.preset_help = HELP[p];
+    s.save_help = "Saves these settings as a .cfg file in\n/data/ps5-lsfg/: it joins the Preset row. Share it with others.";
+    s.out_now = out_now >= 0 ? out_now : v[IT_OUTPUT];
+    s.render_top = render_top;
+    s.render_off = v[IT_UPSCALER] != UPS_TAA; /* the Render resolution row greyed while the Upscaler is OFF */
+    s.out_off = v[IT_UPSCALER] != UPS_TAA; /* the Output row greyed while the Upscaler is OFF */
+    s.ups_stuck = false;
+    md_build_pages(s);
+}
+
+static double ms_since(std::chrono::steady_clock::time_point t0)
+{
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+static size_t buf_offset(uint32_t x, uint32_t y)
+{
+    return ((size_t)(y >> 7) * MD_BUF_TPR + (x >> 7)) * 65536u + (g_md_dx[x & 127] ^ g_md_dy[y & 127]);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 6)
+    {
+        fprintf(stderr, "usage: %s <sel> <hdr> <values> <in.raw> <out.raw>\n", argv[0]);
+        return 2;
+    }
+    md_init_tiling();
+    md_view v = {};
+    v.sel = atoi(argv[1]);
+    v.hdr = atoi(argv[2]) != 0;
+    v.page = argc > 6 ? atoi(argv[6]) : 0;
+    int ival[IT_COUNT] = {};
+    for (int i = 0; i < IT_COUNT && argv[3][i]; i++)
+        ival[i] = argv[3][i] - '0';
+    page_samples(ival, v.hdr, argc > 7 ? atoi(argv[7]) : -1, argc > 8 ? atoi(argv[8]) : 0);
+    int count = 0;
+    (void)md_page_items(v.page, &count);
+    for (int i = 0; i < count; i++)
+        v.vals[i] = ival[g_md_rowid[v.page][i]];
+    v.real_fps = 40, v.gen_fps = 80;
+
+    /* the help lines must fit between the panel's margins: every item's, every value's */
+    auto check = [](const char *what, int i, const char *h) {
+        while (h && *h)
+        {
+            const float w = md_text_w(MF_HELP, h, 0.f);
+            if (w > MD_W - 2 * MD_L)
+                printf("WARN: %s %d help line is %.0f px wide (room: %d): %.40s...\n", what, i, w, MD_W - 2 * MD_L, h);
+            while (*h && *h != '\n')
+                h++;
+            if (*h)
+                h++;
+        }
+    };
+    for (int i = 0; i < IT_COUNT; i++)
+        check("item", i, MD_IT[i].help);
+    for (int i = 0; i < 6; i++)
+        check("mode", i, MD_MODE_HELP[i]);
+    for (int i = 0; i < 4; i++)
+    {
+        if (i < 3) /* MOTION / LSFG / FSR3 (the hybrid is gone) */
+            check("generator", i, MD_GEN_HELP[i]);
+        check("hud", i, MD_HUD_HELP[i]), check("output", i, MD_OUT_HELP[i / 2][i % 2]);
+    }
+    for (int i = 0; i < UPS_COUNT; i++)
+        check("upscaler", i, MD_UPS_HELP[i]);
+    check("upscaler stuck", 0, MD_UPS_STUCK_HELP);
+    check("render off", 0, MD_RENDER_OFF_HELP);
+    check("output off", 0, MD_OUT_OFF_HELP);
+    for (int page = 0; page < MD_PAGES; page++)
+    {
+        int n = 0;
+        const md_item *items = md_page_items(page, &n);
+        for (int i = 0; i < n; i++)
+            check(page == 3 ? "xml row" : "row", i, items[i].help);
+    }
+
+    const size_t bytes = (size_t)FW * FH * 4u;
+    uint8_t *lin = (uint8_t *)malloc(bytes);
+    uint8_t *src = (uint8_t *)aligned_alloc(64, bytes), *dst = (uint8_t *)aligned_alloc(64, bytes);
+    uint16_t *cv = (uint16_t *)aligned_alloc(64, (size_t)MD_W * MD_H * 8u);
+    uint32_t *col = (uint32_t *)aligned_alloc(64, (size_t)MD_TILES * MD_TILE_TEXELS * 4u);
+    uint8_t *alpha = (uint8_t *)aligned_alloc(64, (size_t)MD_TILES * MD_TILE_TEXELS);
+    FILE *f = fopen(argv[4], "rb");
+    if (!f || fread(lin, 1, bytes, f) != bytes)
+    {
+        fprintf(stderr, "cannot read %s\n", argv[4]);
+        return 1;
+    }
+    fclose(f);
+    for (uint32_t y = 0; y < FH; y++)
+        for (uint32_t x = 0; x < FW; x++)
+            memcpy(src + buf_offset(x, y), lin + ((size_t)y * FW + x) * 4u, 4);
+
+    auto t0 = std::chrono::steady_clock::now();
+    md_render(cv, v);
+    const double t_render = ms_since(t0);
+    t0 = std::chrono::steady_clock::now();
+    md_convert(cv, col, alpha, v.hdr);
+    const double t_convert = ms_since(t0);
+    /* the stats overlay, with sample readings */
+    uint16_t *scv = (uint16_t *)aligned_alloc(64, (size_t)MS_W * MS_H * 8u);
+    uint32_t *scol = (uint32_t *)aligned_alloc(64, (size_t)MS_TW * MS_TH * MD_TILE_TEXELS * 4u);
+    uint8_t *salpha = (uint8_t *)aligned_alloc(64, (size_t)MS_TW * MS_TH * MD_TILE_TEXELS);
+    const md_stats_view sv = {40, 120, 63, 71, 47, 2230, 38, 186};
+    t0 = std::chrono::steady_clock::now();
+    md_render_stats(scv, sv);
+    md_convert(scv, scol, salpha, v.hdr, MS_W, MS_H);
+    printf("stats overlay: render + convert %.1f ms\n", ms_since(t0));
+    const md_layer ly[2] = {{MD_TX0, MD_TY0, MD_TW, MD_TH, col, alpha, v.hdr},
+                            {MS_TX0, MS_TY0, MS_TW, MS_TH, scol, salpha, v.hdr}};
+    md_copy_frame(dst, src, bytes, nullptr, 0); /* warm-up: the buffers' first touch */
+    double t_copy = 1e9, t_plain = 1e9;
+    for (int rep = 0; rep < 5; rep++)
+    {
+        t0 = std::chrono::steady_clock::now();
+        md_copy_frame(dst, src, bytes, nullptr, 0); /* without the menu: every tile copied */
+        const double p = ms_since(t0);
+        t0 = std::chrono::steady_clock::now();
+        md_copy_frame(dst, src, bytes, ly, 2);
+        const double m = ms_since(t0);
+        t_plain = p < t_plain ? p : t_plain;
+        t_copy = m < t_copy ? m : t_copy;
+    }
+    printf("render %.1f ms, convert %.1f ms, frame copy with the menu %.2f ms (plain copy %.2f ms)\n", t_render,
+           t_convert, t_copy, t_plain);
+
+    for (uint32_t y = 0; y < FH; y++)
+        for (uint32_t x = 0; x < FW; x++)
+            memcpy(lin + ((size_t)y * FW + x) * 4u, dst + buf_offset(x, y), 4);
+    f = fopen(argv[5], "wb");
+    if (!f || fwrite(lin, 1, bytes, f) != bytes)
+    {
+        fprintf(stderr, "cannot write %s\n", argv[5]);
+        return 1;
+    }
+    fclose(f);
+    return 0;
+}

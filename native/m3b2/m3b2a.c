@@ -11,6 +11,7 @@
  * A non-zero call_result proves fresh executable memory runs inside the game -> the in-process ELF loader core is viable.
  * Nothing persists afterwards except the (unused) blob + struct already resident in the game's own cave/.bss tail.
  */
+#include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -162,6 +163,7 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 }
 
 int main(void) {
+    (void)mkdir("/data/ps5-lsfg", 0777); /* every log goes here */
     out("m3b2a: allocate fresh executable memory in the game and run code from it\n");
     raise_rights();
     const pid_t pid = find_game();

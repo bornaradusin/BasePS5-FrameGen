@@ -1,0 +1,70 @@
+{
+  "scope": "Selective hook-reliability update of the user-supplied visual-settings build; no full v0.5 replacement",
+  "baseline_elfs": {
+    "BasePS5-FrameGen-Manual.elf": "6a6bcc6f5dd3a304bfd56ae9a5206bc959d53bfd61f324a42fa89f605fee2b68",
+    "BasePS5-FrameGen.elf": "f6b16d3e6a67dc4232cfb0c136fa187f8b2dbeb4dc1d4c8e0d45a9c2040cc080"
+  },
+  "auto_elf_sha256": "7ed3fb9850df36f99a31b2c2d7883b5689740f2a4fd7c76c1ac19aeaf1eef260",
+  "manual_elf_sha256": "20a6b3ec8dfb31c2d51426a61056bf837c54d93fb872be976ab72c5975413c7a",
+  "module_sha256": "43198f374ffb7ef77c324805ccf0f5e5b9ca6f07622de662cbf581d3aa5e1316",
+  "runtime_source_changes": [
+    "native/one/ps5fg.c",
+    "native/m3b3/mvview.inc"
+  ],
+  "upstream_commits": [
+    "a7e57183d980b7438e68228913e4dcd69ff08ddc",
+    "46bce72f70c2a770f7f0e5759a49f633b3d8da0e"
+  ],
+  "additional_checks": [
+    "confirmed stopped process before pointer writes",
+    "all original pointers checked before installation",
+    "failed slot included in rollback",
+    "every rollback write verified by existing wr() readback",
+    "incomplete rollback reports error and prevents module loading"
+  ],
+  "preserved": {
+    "firmware": "explicit 9.60 profile",
+    "queue_near_60hz": 1,
+    "resolution_default": 60,
+    "lod_default": "Stock",
+    "sdr_default": "LSFG unless explicitly selected otherwise",
+    "visual_controls": "unchanged",
+    "shaders": "unchanged",
+    "pssr_off_default": "unchanged",
+    "base_gpu_memory_reduction": "unchanged",
+    "data_directory": "/data/ps5-lsfg/",
+    "quiet_logging": "unchanged",
+    "auto_launcher_policy": "unchanged"
+  },
+  "validation": {
+    "hook_fault_injection_tests": "passed",
+    "module_upscaler_selection_tests": "passed",
+    "visual_config_and_transaction_tests": "passed",
+    "visual_launch_tests": "passed",
+    "menu_navigation_and_80_combinations": "passed",
+    "required_imports": "Required AGC / video-output imports present: sceAgcCbNop, sceAgcCbReleaseMem, sceVideoOutSubmitFlip, sceVideoOutSetFlipRate",
+    "nested_elf_identity": "passed",
+    "elf_layout_and_segments": "passed",
+    "compiled_source_staging_matches": "passed",
+    "unchanged_source_hashes": "passed",
+    "shader_source_header_hashes": "passed",
+    "shell_python_syntax": "passed",
+    "previous_elf_hashes": "unchanged"
+  },
+  "toolchain": {
+    "compiler": "Debian Clang 19.1.7",
+    "module_sdk": "v0.42 plus AGC link stubs",
+    "loader_sdk": "v0.50",
+    "ps5sx2_commit": "6ca7271e90ae0b7907d602fdd2543ba1796edfb6",
+    "SF_POOL_BYTES": 0,
+    "G6_MULTIGEN": 1,
+    "G6_INLINE": 1,
+    "G6_MVFG": 1
+  },
+  "console_tested": false,
+  "fps_gain_measured": false,
+  "input_latency_gain_measured": false,
+  "stutter_free_verified": false,
+  "reduced_resolution_mvfg_verified": false,
+  "github_modified": false
+}

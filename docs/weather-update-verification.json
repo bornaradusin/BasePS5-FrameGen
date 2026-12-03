@@ -1,0 +1,80 @@
+{
+  "scope": "Compact month-based Weather fix v2 added to the existing built-in visual controls",
+  "auto_elf_sha256": "3a92b9a4fd1d24592bf98beb6fd27516370b83da40dd149e6fd835a4d7e7cbc3",
+  "manual_elf_sha256": "7ef74e6639dbbe2d754582555d76253e0fa6229942ea004df1fc62f062d9e10c",
+  "module_sha256": "e1a066af21dfde481dde092c93cb62d7d48ec87475251a6766b9383e4c832936",
+  "defaults": {
+    "weather_fix": "ON, including pre-existing config without the new key",
+    "resolution": 60,
+    "lod": "Stock unless saved otherwise",
+    "sdr_generator": "LSFG unless saved otherwise",
+    "queue_near_60hz": 1
+  },
+  "weather_config": "/data/ps5-lsfg/visuals.cfg: weather_fix=0|1",
+  "menu": "Overlay & patches > Visual settings > Weather fix",
+  "applies": "next full game launch",
+  "original_patch_source": "ZiZc3/VI-Patch commit 2de2286bd0119083afd6023380be090b0a6b53cd, src/patches.h group g6; byte-for-byte match to supplied v2 XML",
+  "patch_writes": [
+    {
+      "rva": "0x08f69400",
+      "bytes": 64
+    },
+    {
+      "rva": "0x08f69440",
+      "bytes": 4
+    },
+    {
+      "rva": "0x014e7406",
+      "bytes": 10
+    }
+  ],
+  "validation": {
+    "independent_original_and_patch_byte_parity": "passed",
+    "existing_hook_and_builtin_patch_overlap_check": "passed",
+    "exact_injected_x86_code_execution": "passed: 75 month/count cases, invalid-month handling and upper weather index preservation",
+    "all_12_visual_patch_writes": "passed",
+    "weather_partial_write_rollback_and_unknown_byte_refusal": "passed",
+    "old_config_defaults_and_weather_save_validation": "passed",
+    "actual_menu_navigation_and_80_combinations": "passed",
+    "actual_SDR_HDR_menu_rendering": "passed",
+    "auto_launcher_and_hook_regression_tests": "passed",
+    "required_imports": "Required AGC / video-output imports present: sceAgcCbNop, sceAgcCbReleaseMem, sceVideoOutSubmitFlip, sceVideoOutSetFlipRate",
+    "nested_elf_identity": "passed",
+    "elf_layout_and_segments": "passed",
+    "compiled_source_staging_matches": "passed",
+    "shader_headers": "passed",
+    "shell_python_syntax": "passed"
+  },
+  "preserved": [
+    "user-saved resolution/LOD/effects",
+    "LSFG default and generator flags",
+    "one-frame queue",
+    "rendering/presentation loop",
+    "all shaders",
+    "generic firmware fallback and 9.60 profile",
+    "hook reliability changes",
+    "no false legacy-guard skip",
+    "single /data/ps5-lsfg folder"
+  ],
+  "console_tested": false,
+  "weather_schedule_tested_on_console": false,
+  "fps_gain_claimed": false,
+  "github_modified": false,
+  "previous_payloads_unchanged": {
+    "BasePS5-FrameGen.elf": "0e9add05427ab2cc77a20c7377fe3021e7e76ea183c143720d8d8908388f66f6",
+    "BasePS5-FrameGen-Manual.elf": "20a6b3ec8dfb31c2d51426a61056bf837c54d93fb872be976ab72c5975413c7a"
+  },
+  "changed_existing_files": [
+    "README.md",
+    "native/m3b3/menu.inc",
+    "native/m3b3/menu_draw.h",
+    "native/m3b3/tests/visual_launch_test.cpp",
+    "native/m3b3/tests/visual_menu_test.py",
+    "native/m3b3/tests/visuals_test.cpp",
+    "native/m3b3/visual_patch_core.h",
+    "native/m3b3/visual_patch_data.h",
+    "native/m3b3/visual_settings.h",
+    "native/one/visual_patches.inc",
+    "patches/PPSA38500-user.xml"
+  ]
+}

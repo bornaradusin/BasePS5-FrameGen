@@ -7,13 +7,15 @@
  *      wedges the console, HANDOFF operational rules);
  *   2. m2inj_main (part_m2inj.c = m2inj.c unchanged): hook the launch, append our 4 display buffers;
  *   3. check the combined registration succeeded (reg_shared.expanded) - else stop, nothing loaded;
- *   4. wait for the world: a 22-byte counting stub on the fallback upscaler's apply slot (vtable slot 13) - the game
+ *   4. wait for the world: counting stubs on the recognised fallback / PSSR apply slots (vtable slot 13) - the game
  *      calls it only while it draws the world (not in menus or loading, HANDOFF item 53). ~16 calls/s for 5 s in a row
  *      = in the world. Then the slot is put back (mvview checks it holds the original) - the stub stays, unused;
  *   5. m3b3c_main (part_m3b3c.c = m3b3c.c unchanged): load the module into the same pid.
  * Progress: stdout/klog ("ps5-fg:") and /data/ps5-lsfg/fg-loader.txt.
  */
+#include <sys/stat.h>
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -23,8 +25,8 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <pthread.h>
 #include <sys/sysctl.h>
-#include <sys/stat.h>
 #include <sys/user.h>
 
 #include <ps5/kernel.h>
@@ -37,19 +39,29 @@
 #include "runtime_files.h"
 
 int m2inj_main(void);
+extern int m2inj_wait_launch_s; /* m2inj.c: seconds to wait for the launch, < 0 = no limit */
 int m3b3c_main(void);
 
 #define TITLE_ID "PPSA38500"
 #define AUTHID_DEBUGGER UINT64_C(0x4800000000010003)
 #define VA_REG_DATA 0xe7c6000u            /* m2inj's reg_shared */
-#define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u) /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
+#define VA_APPLY_SLOT (0xa34c4e0u + 13u * 8u)      /* the fallback upscaler's vtable, slot 13 = apply (mvview.inc) */
 #define VA_APPLY_ORIG 0x62eae60u
-#define VA_STUB 0x8f6af80u                /* the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
-#define VA_STUB_END 0x8f6b000u            /* m3b3c's threadblob starts here */
+#define VA_APPLY_SLOT_PSSR (0xa34c440u + 13u * 8u) /* PSSR upscaler's vtable, slot 13 = apply (mvview.inc) */
+#define VA_APPLY_ORIG_PSSR 0x62e6c60u
+#define VA_STUB 0x8f6af80u                         /* fallback counting stub in the cave's gap after the reghook blob (0x8f6a000 + 3877 bytes; m2r/build.sh checks it ends before here) */
+#define VA_STUB_PSSR 0x8f6afa0u                    /* PSSR counting stub in the cave's gap */
+#define VA_STUB_END 0x8f6b000u                     /* m3b3c's threadblob starts here */
 #define VA_ALLOC_DATA 0xe7c7000u          /* m3b3c's alloc_shared */
 #define VA_EBOOT_END 0xe7c8000u
 #define VA_COUNT (VA_EBOOT_END - 8u)      /* the stub's call counter: the image's last 8 bytes, past both structs */
 #define LOG_PATH "/data/ps5-lsfg/fg-loader.txt"
+#define LOG_PREV "/data/ps5-lsfg/fg-loader-prev.txt"
+/* the auto-launcher (native/auto) writes AUTOARM_FLAG right before it sends this payload with the game closed: then the
+ * launch is awaited with no time limit. ARMED_LOCK holds the pid of the payload that is waiting, so a second one (a
+ * manual send while the launcher has one armed) refuses instead of hooking the same launch twice. */
+#define AUTOARM_FLAG "/data/ps5-lsfg/autoarm"
+#define ARMED_LOCK "/data/ps5-lsfg/armed.pid"
 #ifndef ONE_60
 #define ONE_60 0 /* build.sh VARIANT=60: the 30->60 Lossless Scaling module (m3b3c.elf 9ee710a7) */
 #endif
@@ -61,6 +73,9 @@ int m3b3c_main(void);
 #ifndef ONE_CONTROL
 #define ONE_CONTROL 0 /* build.sh CONTROL=1: the launch hook with no buffers and no memory of ours, no module */
 #endif
+#ifndef ONE_DIAG
+#define ONE_DIAG 0 /* build.sh DIAG=1: a fingerprint mismatch is a warning, not a stop */
+#endif
 #if ONE_60
 #define ONE_NAME_V "30->60, Lossless Scaling (the module of m3b3c.elf 9ee710a7)"
 #else
@@ -71,7 +86,7 @@ int m3b3c_main(void);
 #else
 #define ONE_NAME_T ONE_NAME_V
 #endif
-#ifdef ONE_DIAG
+#if ONE_DIAG
 #define ONE_NAME ONE_NAME_T ", DIAGNOSTIC (version check is a warning)"
 #else
 #define ONE_NAME ONE_NAME_T
@@ -84,7 +99,8 @@ int m3b3c_main(void);
 _Static_assert(VA_REG_DATA + sizeof(struct reg_shared) <= VA_COUNT, "reg_shared overlaps the stub counter");
 _Static_assert(VA_ALLOC_DATA + sizeof(struct alloc_shared) <= VA_COUNT, "alloc_shared overlaps the stub counter");
 #define STUB_LEN 21u /* lock inc [counter] (8) + movabs r11, orig (10) + jmp r11 (3) */
-_Static_assert(VA_STUB + STUB_LEN <= VA_STUB_END, "stub does not fit the cave gap");
+_Static_assert(VA_STUB + STUB_LEN <= VA_STUB_PSSR && VA_STUB_PSSR + STUB_LEN <= VA_STUB_END,
+               "stubs do not fit the cave gap");
 
 typedef struct app_info {
     uint32_t app_id;
@@ -110,6 +126,40 @@ static void out(const char *fmt, ...) {
         (void)write(fd, line, strlen(line));
         close(fd);
     }
+}
+/* m2inj's lines (part_m2inj.c, M2INJ_LOG): into the loader log as well, marked as m2inj's - they used to reach only
+ * klog, so "see the m2inj lines" pointed at something most players cannot read */
+void one_log_line(const char *line);
+void one_log_line(const char *line) {
+    const int fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0777);
+    if (fd < 0)
+        return;
+    if (strncmp(line, "m2inj:", 6) != 0)
+        (void)!write(fd, "m2inj: ", 7);
+    (void)!write(fd, line, strlen(line));
+    close(fd);
+}
+/* the module loader's (m3b3c) lines in the loader log too: its verdict used to reach the kernel log only */
+void one_log_module(const char *line);
+void one_log_module(const char *line) {
+    const int fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0777);
+    if (fd < 0)
+        return;
+    (void)!write(fd, "module: ", 8);
+    (void)!write(fd, line, strlen(line));
+    close(fd);
+}
+/* an on-screen notification (as the auto-launcher's) */
+typedef struct notify_request {
+    char useless1[45];
+    char message[3075];
+} notify_request_t;
+int sceKernelSendNotificationRequest(int, notify_request_t *, size_t, int);
+static void notify(const char *msg) {
+    notify_request_t req;
+    memset(&req, 0, sizeof(req));
+    snprintf(req.message, sizeof(req.message), "%s", msg);
+    (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
@@ -173,20 +223,56 @@ static int wr(pid_t pid, uintptr_t addr, const void *src, size_t n) {
         return 0;
     return -1;
 }
-/* an 8-byte pointer the game reads (GOT / vtable slot): written with the game stopped, as m2inj's set_got */
-static int set_ptr(pid_t pid, uintptr_t at, uint64_t value) {
-    const int stopped = (kill(pid, SIGSTOP) == 0);
-    if (stopped)
-        for (int i = 0; i < 50 && proc_stopped(pid) != 1; i++)
-            sleep_ms(2);
-    const int r = wr(pid, at, &value, 8);
-    if (stopped)
-        for (int i = 0; i < 10; i++) {
-            kill(pid, SIGCONT);
-            sleep_ms(3);
-            if (proc_stopped(pid) == 0)
-                break;
+/* Upstream #73 / 46bce72 hook transaction, with confirmed-stop and complete
+ * rollback checks. The failed slot may have been partly written, so restore it
+ * too. wr() verifies every write by reading it back. No frame-loop changes. */
+static int set_ptrs(pid_t pid, size_t n, const uintptr_t *at, const uint64_t *value, const uint64_t *rollback) {
+    if (!n || n > 2 || !at || !value)
+        return -1;
+    if (kill(pid, SIGSTOP) != 0)
+        return -1;
+    int r = -1;
+    for (int i = 0; i < 50 && proc_stopped(pid) != 1; i++)
+        sleep_ms(2);
+    if (proc_stopped(pid) == 1) {
+        int ready = 1;
+        if (rollback) {
+            for (size_t k = 0; k < n; k++) {
+                uint64_t current;
+                if (rd(pid, at[k], &current, 8) != 0 || current != rollback[k]) {
+                    ready = 0;
+                    break;
+                }
+            }
         }
+        if (ready) {
+            r = 0;
+            for (size_t k = 0; k < n; k++) {
+                if (wr(pid, at[k], &value[k], 8) == 0)
+                    continue;
+                r = -1;
+                if (!rollback)
+                    continue; /* restoration: attempt every slot even after a failure */
+                int restored = 1;
+                for (size_t j = k + 1; j > 0; j--)
+                    if (wr(pid, at[j - 1], &rollback[j - 1], 8) != 0)
+                        restored = 0;
+                if (!restored) {
+                    out("WARNING: upscaler hook rollback incomplete; frame generation will not load\n");
+                    r = -2;
+                }
+                break;
+            }
+        }
+    }
+    for (int i = 0; i < 10; i++) {
+        if (proc_stopped(pid) < 0)
+            break;
+        kill(pid, SIGCONT);
+        sleep_ms(3);
+        if (proc_stopped(pid) == 0)
+            break;
+    }
     return r;
 }
 
@@ -204,10 +290,11 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
     if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC || rs.seen_calls == g_reg_seen)
         return;
     out("registration #%lu (%s): handle %#lx set %lu start %lu count %lu attr %#lx | ours: expanded %lu at index %lu, "
-        "total %lu\n",
+        "total %lu, appended to %lu registration(s) so far (last rc %ld)\n",
         (unsigned long)rs.seen_calls, when, (unsigned long)rs.last[0], (unsigned long)rs.last[1],
         (unsigned long)rs.last[2], (unsigned long)rs.last[3], (unsigned long)rs.last[4], (unsigned long)rs.expanded,
-        (unsigned long)rs.our_start, (unsigned long)rs.final_count);
+        (unsigned long)rs.our_start, (unsigned long)rs.final_count, (unsigned long)rs.expand_count,
+        (long)rs.expand_rc);
     if (rs.seen_calls > g_reg_seen + 1 && g_reg_seen)
         out("  (%lu calls since the last look: only the latest one's arguments are kept)\n",
             (unsigned long)(rs.seen_calls - g_reg_seen));
@@ -219,9 +306,14 @@ static void watch_registrations(pid_t pid, uintptr_t base, const char *when) {
     g_reg_seen = rs.seen_calls;
 }
 
+#include "locks.inc" /* the lock files, with the owner's start time (shared with the auto-launcher) */
 #include "checks.inc"
+#include "patches.inc" /* the game patches of patches/PPSA38500.xml, applied at launch when switched on */
+#if !ONE_60 && !ONE_CONTROL
+#include "sensors.inc" /* the stats overlay's readings (the auto-launcher's, or ours: stay_for_sensors) */
+#endif
 
-#if !ONE_60 && !ONE_CONTROL && FG_VERBOSE_DIAGNOSTICS
+#if !ONE_60 && !ONE_CONTROL
 #include "inputs_report.inc"
 #endif
 
@@ -256,22 +348,16 @@ static void poll_alloc_log(pid_t pid, uintptr_t base) {
     }
 }
 
-/* 1 = the game is drawing its world; 0 = gave up (the game ended, timed out, or the stub could not go in) */
-static int wait_for_world(pid_t pid, uintptr_t base) {
-    const uintptr_t slot = base + VA_APPLY_SLOT, orig = base + VA_APPLY_ORIG;
-    const uintptr_t stub = base + VA_STUB, count = base + VA_COUNT;
-    uint64_t cur = 0;
-    if (rd(pid, slot, &cur, 8) != 0 || cur != orig) {
-        out("the upscaler's apply slot holds %#lx, not the original %#lx: not touching it, stopping\n",
-            (unsigned long)cur, (unsigned long)orig);
-        return 0;
-    }
+static int install_count_stub(pid_t pid, uintptr_t stub, uintptr_t count, uintptr_t orig) {
     uint8_t gap[STUB_LEN];
-    rd(pid, stub, gap, sizeof(gap));
+    if (rd(pid, stub, gap, sizeof(gap)) != 0) {
+        out("could not read the cave gap at %#lx: stopping\n", (unsigned long)stub);
+        return -1;
+    }
     for (size_t i = 1; i < sizeof(gap); i++)
         if (gap[i] != gap[0]) {
             out("the cave gap at %#lx is not empty padding: stopping\n", (unsigned long)stub);
-            return 0;
+            return -1;
         }
     /* lock inc qword [rip + (count - (stub + 8))]; movabs r11, orig; jmp r11.
      * The game's code pages are execute-only (m0b/build.sh refuses rip-relative blob code for this reason), so
@@ -282,21 +368,57 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
     uint8_t code[STUB_LEN] = {0xf0, 0x48, 0xff, 0x05, 0, 0, 0, 0, 0x49, 0xbb, 0, 0, 0, 0, 0, 0, 0, 0, 0x41, 0xff, 0xe3};
     const int64_t rel = (int64_t)count - (int64_t)(stub + 8);
     if (rel > INT32_MAX || rel < INT32_MIN)
-        return 0;
+        return -1;
     const int32_t rel32 = (int32_t)rel;
     memcpy(code + 4, &rel32, 4);
     const uint64_t o64 = orig;
     memcpy(code + 10, &o64, 8);
+    return wr(pid, stub, code, sizeof(code));
+}
+
+/* 1 = the game is drawing its world; 0 = gave up (the game ended, timed out, or the stub could not go in) */
+static int wait_for_world(pid_t pid, uintptr_t base) {
+    const uintptr_t count = base + VA_COUNT;
+    const uintptr_t slots[2] = {base + VA_APPLY_SLOT, base + VA_APPLY_SLOT_PSSR};
+    const uintptr_t origs[2] = {base + VA_APPLY_ORIG, base + VA_APPLY_ORIG_PSSR};
+    const uintptr_t stubs[2] = {base + VA_STUB, base + VA_STUB_PSSR};
+    const char *names[2] = {"fallback", "PSSR"};
+    int hooked[2] = {0, 0};
     const uint64_t zero = 0;
-    if (wr(pid, count, &zero, 8) != 0 || wr(pid, stub, code, sizeof(code)) != 0) {
-        out("could not write the counting stub: stopping\n");
+    if (wr(pid, count, &zero, 8) != 0) {
+        out("could not zero the counting slot: stopping\n");
         return 0;
     }
-    if (set_ptr(pid, slot, stub) != 0) {
-        out("could not point the apply slot at the stub: stopping\n");
+    uintptr_t h_at[2];
+    uint64_t h_val[2], r_val[2];
+    size_t nh = 0;
+    for (int k = 0; k < 2; k++) {
+        uint64_t cur = 0;
+        if (rd(pid, slots[k], &cur, 8) != 0 || cur != origs[k]) {
+            out("  %s apply slot holds %#lx (expected %#lx): skipping\n", names[k], (unsigned long)cur,
+                (unsigned long)origs[k]);
+            continue;
+        }
+        if (install_count_stub(pid, stubs[k], count, origs[k]) != 0) {
+            out("could not write %s counting stub: stopping\n", names[k]);
+            return 0;
+        }
+        h_at[nh] = slots[k];
+        h_val[nh] = stubs[k];
+        r_val[nh] = origs[k];
+        nh++;
+        hooked[k] = 1;
+    }
+    if (nh == 0) {
+        out("neither fallback nor PSSR apply slot matched expected original: stopping\n");
         return 0;
     }
-    out("waiting for the game world (counting the upscaler's calls; menus and loading do not call it)...\n");
+    if (set_ptrs(pid, nh, h_at, h_val, r_val) != 0) {
+        out("could not point upscaler apply slot(s) at counting stub(s): stopping\n");
+        return 0;
+    }
+    out("waiting for the game world (counting upscaler calls: fallback=%d PSSR=%d; menus and loading do not call it)...\n",
+        hooked[0], hooked[1]);
     uint64_t last = 0, calls = 0;
     int run = 0, world = 0;
     const int samples = WORLD_MAX_S * 1000 / WORLD_SAMPLE_MS;
@@ -321,29 +443,121 @@ static int wait_for_world(pid_t pid, uintptr_t base) {
             out("...still waiting for the world (%d s, upscaler calls so far %lu)\n", (i + 1) * WORLD_SAMPLE_MS / 1000,
                 (unsigned long)calls);
     }
-    if (set_ptr(pid, slot, orig) != 0) {
-        out("WARNING: could not put the apply slot back (%#lx): not loading (mvview would refuse it)\n",
-            (unsigned long)orig);
+    if (set_ptrs(pid, nh, h_at, r_val, NULL) != 0) {
+        out("WARNING: could not put upscaler apply slot(s) back: not loading (mvview would refuse it)\n");
         return 0;
     }
     sleep_ms(200);
     if (!world)
-        out("no world after %d min: stopping, nothing loaded (slot restored)\n", WORLD_MAX_S / 60);
+        out("no world after %d min: stopping, nothing loaded (slots restored)\n", WORLD_MAX_S / 60);
     else
-        out("in the world (upscaler calls %lu); slot restored -> loading frame generation\n", (unsigned long)calls);
+        out("in the world (upscaler calls %lu); slots restored -> loading frame generation\n", (unsigned long)calls);
     return world;
 }
 
-int main(void) {
-    signal(SIGPIPE, SIG_IGN); /* a dropped 9021 client must not kill us mid-run */
-    if (mkdir("/data/ps5-lsfg", 0777) != 0 && errno != EEXIST) {
-        fprintf(stderr, "ps5-fg: cannot create /data/ps5-lsfg (errno %d); stopping\n", errno);
-        return 1;
+static pid_t armed_lock_pid(void) {
+    char b[16] = {0};
+    const int fd = open(ARMED_LOCK, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    (void)!read(fd, b, sizeof(b) - 1);
+    close(fd);
+    return (pid_t)atoi(b);
+}
+static void drop_armed_lock(void) {
+    if (armed_lock_pid() == getpid())
+        (void)unlink(ARMED_LOCK);
+}
+/* 1 = this payload is the armed one; 0 = another live payload already waits for the launch (locks.inc: a lock left
+ * from before a console restart names no owner, even when its pid is in use again) */
+static int take_armed_lock(pid_t *other) {
+    const pid_t p = lock_owner(ARMED_LOCK, NULL);
+    if (p > 0 && p != getpid()) {
+        *other = p;
+        return 0;
     }
-    (void)unlink(LOG_PATH);
+    lock_write(ARMED_LOCK);
+    atexit(drop_armed_lock);
+    return 1;
+}
+
+/* The module's stats overlay needs readings the game process may not take (sensors.inc). The auto-launcher samples them
+ * when it runs; sent on its own, this payload stays while the game runs and samples them itself - no longer the armed
+ * payload (the lock is dropped, so a later send or the launcher arms the next launch as usual). */
+#if !ONE_60 && !ONE_CONTROL
+static pid_t g_sensors_pid;
+static pthread_t g_sensors_th;
+static int g_sensors_on;
+static void *sensors_loop(void *arg) {
+    (void)arg;
+    int logged = 0;
+    while (lock_proc_start(g_sensors_pid) >= 0) { /* the game runs (locks.inc: no shared buffer, unlike proc_stopped) */
+        sleep_ms(1000);
+        if (!sensors_wanted() || sensors_launcher_running()) {
+            sensors_reset();
+            continue;
+        }
+        char diag[384];
+        sensors_sample(diag, sizeof(diag));
+        if (logged++ == 2) /* once, with the CPU use known */
+            out("sensors: %s", diag);
+    }
+    out("stats overlay: the game closed - the sensor readings stop\n");
+    return NULL;
+}
+/* right after a good module load, so the overlay has its readings from the start (a thread: the registration watch
+ * below goes on meanwhile) */
+static void sensors_start(pid_t pid) {
+    if (sensors_launcher_running())
+        return;
+    drop_armed_lock();
+    sensors_resolve();
+    g_sensors_pid = pid;
+    g_sensors_on = pthread_create(&g_sensors_th, NULL, sensors_loop, NULL) == 0;
+    out("stats overlay: no auto-launcher running - this payload %s the sensors while the game runs\n",
+        g_sensors_on ? "stays and reads" : "could not start a thread to read");
+}
+/* then this payload stays until the game closes */
+static void sensors_finish(void) {
+    if (g_sensors_on)
+        pthread_join(g_sensors_th, NULL);
+}
+#endif
+/* the live switches in /data that are not the normal settings (mvfg, flow*, nosuspend): diagnostics that change what
+ * frame generation does (nohudextra, nohudmask, hidegens, off, gens0/1, ...). A forgotten one cost several test rounds
+ * (an 11.60 session's HUD rules were off for days), so they are listed at every start. */
+static void report_switches(void) {
+    DIR *d = opendir("/data");
+    if (!d)
+        return;
+    char list[512];
+    size_t n = 0;
+    list[0] = 0;
+    for (struct dirent *e; (e = readdir(d)) != NULL;) {
+        const char *name = e->d_name;
+        if (strncmp(name, "ps5-fg-", 7) != 0)
+            continue;
+        const char *sw = name + 7;
+        if (!strcmp(sw, "mvfg") || !strncmp(sw, "flow", 4) || !strcmp(sw, "nosuspend") || !strcmp(sw, "loader.txt"))
+            continue;
+        const int k = snprintf(list + n, sizeof(list) - n, " %s", sw);
+        if (k > 0 && (size_t)k < sizeof(list) - n)
+            n += (size_t)k;
+    }
+    closedir(d);
+    if (n)
+        out("NOTE: diagnostic switches are set in /data (ps5-fg-*):%s - remove them with setup_console.py --flags clear "
+            "<name> unless you mean to test them\n", list);
+}
+
+int main(void) {
+    proc_set_name(ONE_PROC_NAME);
+    signal(SIGPIPE, SIG_IGN); /* a dropped 9021 client must not kill us mid-run */
+    if (mkdir("/data/ps5-lsfg", 0777) != 0 && errno != EEXIST) return 1;
+    (void)rename(LOG_PATH, LOG_PREV);
     out("ps5-fg: one payload (" ONE_NAME ") - catch the launch, wait for the game world, load frame generation\n");
-    out("grouped-logs build: base PS5; firmware 9.60 is EXPERIMENTAL / UNVERIFIED; logs /data/ps5-lsfg\n");
     raise_rights();
+    report_switches();
 #if ONE_TESTER
     if (!tester_dll_ok()) {
         out("ps5-fg: done\n");
@@ -355,14 +569,42 @@ int main(void) {
             "only be added at launch). Nothing done.\nps5-fg: done\n");
         return 1;
     }
-    const unsigned removed = fg_cleanup_diagnostics();
-    if (removed)
-        out("removed %u obsolete diagnostic files\n", removed);
+    if (kill_named(ONE_PROC_NAME) > 0) {
+        usleep(300000);
+        out("replaced an earlier payload waiting for launch\n");
+    }
+    pid_t other = 0;
+    if (!take_armed_lock(&other)) {
+        out("another ps5-fg payload (pid %d) is already waiting for the launch: nothing done\nps5-fg: done\n", (int)other);
+        return 1;
+    }
+    if (unlink(AUTOARM_FLAG) == 0) {
+        m2inj_wait_launch_s = -1;
+        out("armed by the auto-launcher: launch the game whenever you like\n");
+    }
+    (void)fg_cleanup_diagnostics();
     (void)unlink(FG_ERROR_LOG);
     const int m2 = m2inj_main();
+    if (m2 == 3) { /* m2inj: no profile - the firmware version could not be read (or a FW_REFUSE_UNKNOWN build) */
+        const uint32_t fw = kernel_get_fw_version();
+        char msg[160];
+        if (!(fw & 0xffff0000u)) {
+            out("The firmware version could not be read (%#x), so nothing was written into the game. Please report it "
+                "with this file.\nps5-fg: done\n", fw);
+            snprintf(msg, sizeof(msg), "Frame generation: the firmware version could not be read.\nNothing was changed.");
+        } else {
+            out("This build refuses untested firmware (%#x has no row in fw_profiles.h). Nothing was written into the "
+                "game. To help add it, run fwprobe.elf twice and post both /data/ps5-lsfg/fwprobe-*.txt files (README, \"To "
+                "add one\").\nps5-fg: done\n", fw);
+            snprintf(msg, sizeof(msg), "Frame generation: firmware %x.%02x is not supported by this build.\nNothing was "
+                     "changed.", (fw >> 24) & 0xff, (fw >> 16) & 0xff);
+        }
+        notify(msg);
+        return 1;
+    }
     if (m2 == 2) {
-        out("This is not the game build this was made for (see the game check above): nothing was written into the "
-            "game. It needs the PPSA38500 build with the same backport.\nps5-fg: done\n");
+        out("The game's code cave is not empty (a module is already resident): nothing was written. Close the game and\n"
+            "send this again after a fresh launch.\nps5-fg: done\n");
         return 1;
     }
     if (m2 != 0) {
@@ -372,7 +614,11 @@ int main(void) {
     }
     const pid_t pid = find_game();
     const uintptr_t base = pid > 0 ? (uintptr_t)kernel_dynlib_mapbase_addr(pid, 0) : 0;
-    struct reg_shared rs;
+    struct reg_shared rs = {0};
+    for (int i = 0; base && i < 400 && find_game() == pid; ++i) {
+        if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC && rs.expanded) break;
+        sleep_ms(25);
+    }
     if (!base || rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) != 0 || rs.magic != REG_MAGIC || !rs.expanded) {
         out("the extra display buffers are not registered (pid %d, expanded %lu): frame generation cannot show its "
             "frames. Close the game and send this again.\nps5-fg: done\n",
@@ -403,9 +649,25 @@ int main(void) {
     watch_registrations(pid, base, "before the module load");
     const int r = m3b3c_main();
     watch_registrations(pid, base, "during the module load");
-#if !ONE_60 && FG_VERBOSE_DIAGNOSTICS /* optional upscaler input dump */
-    if (r == 0)
-        report_inputs(pid, base);
+    /* the loader's verdict, in words (its own lines above are marked "module:") */
+    if (r == 5)
+        out("The module started in the game, but its marker file in /data is missing: on this console the game seems unable "
+            "to WRITE /data. Frame generation may still run, but its log (ps5-worker.txt), the menu's settings and the "
+            "overlay need /data. Please report your jailbreak / HEN with this file.\n");
+    else if (r == 4)
+        out("The module started in the game but its start-up failed (see the module_start line above): frame generation "
+            "is not running.\n");
+    else if (r == 6)
+        out("The module did not finish starting within 6 minutes: frame generation is not running.\n");
+    else if (r != 0)
+        out("The module was not started (see the module: lines above): frame generation is not running.\n");
+#if !ONE_60 /* the 30->60 module has no overlay */
+    if (r == 0 || r == 5)
+        sensors_start(pid);
+#endif
+#if !ONE_60 /* the 30->60 module has no apply hook to publish the inputs */
+    if (r == 0 || r == 5)
+        if (FG_VERBOSE_DIAGNOSTICS) report_inputs(pid, base);
 #endif
     /* item 62: keep watching while the frame loop starts flipping our buffers */
     for (int i = 0; i < ONE_REG_WATCH_S * 2 && proc_stopped(pid) >= 0; i++) {
@@ -415,9 +677,13 @@ int main(void) {
     {
         struct reg_shared rs;
         if (rd(pid, base + VA_REG_DATA, &rs, sizeof(rs)) == 0 && rs.magic == REG_MAGIC)
-            out("registrations seen in total: %lu (ours were added to #1 only)\n", (unsigned long)rs.seen_calls);
+            out("registrations seen in total: %lu, ours appended to %lu of them (last rc %ld)\n",
+                (unsigned long)rs.seen_calls, (unsigned long)rs.expand_count, (long)rs.expand_rc);
     }
     out("module loader returned %d\nps5-fg: done\n", r);
+#if !ONE_60
+    sensors_finish();
+#endif
     return r;
 #endif
 }

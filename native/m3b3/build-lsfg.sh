@@ -49,21 +49,25 @@ sh "$CC" $CFLAGS -c "$NAT/tooling/native/app_crt.cpp" -o "$O/app_crt.o" 2>&1 | g
 sh "$CC" $CFLAGS -c "$NAT/tooling/native/app_cpp_runtime.cpp" -o "$O/app_cpp_runtime.o" 2>&1 | grep -v 'no version' || true
 
 sh "$CC" $CFLAGS -c "$HERE/fs_paths.cpp" -o "$O/fs_paths.o"
-
 echo "=== pie link ==="
 # the driver's vkGetInstanceProcAddr (a function) collides with our VKLoader's function pointer of the same name;
 # rename it in a copy of the archive, exactly as link-vk.sh does (the loader calls vk_icdGetInstanceProcAddr instead).
 mkdir -p "$O/driver"
 cp "$VK/lib/libps5vk.ps5.a" "$O/driver/libps5vk.ps5.a"
 "$OBJCOPY" --redefine-sym vkGetInstanceProcAddr=ps5vk_driver_vkGetInstanceProcAddr "$O/driver/libps5vk.ps5.a"
+# the prebuilt driver's logs (/data/ps5-lsfg/*.txt) go to /data/ps5-lsfg with everything else: its open and
+# fopen become the module's wrappers (lsfg_test.cpp: ps5fg_log_open / ps5fg_log_fopen), which pass other paths through
+cp "$VK/lib/libpsbc_driver.ps5.a" "$O/driver/libpsbc_driver.ps5.a"
+for a in "$O/driver/libps5vk.ps5.a" "$O/driver/libpsbc_driver.ps5.a"; do
+  "$OBJCOPY" --redefine-sym open=ps5fg_log_open --redefine-sym fopen=ps5fg_log_fopen "$a"
+done
 
 # STUB_DIR: the import stubs (default the SDK's); EXTRA_LIBS: more inputs for the pie link (e.g. libps5platform.a
 # when the tooling's app_crt calls ps5_fp_ieee). Both for building against an SDK without the AGC stubs.
 STUB_DIR=${STUB_DIR:-$SDK/target/lib}
 STUBS=$(find "$STUB_DIR" -maxdepth 1 -name '*.so' ! -name 'libScePosixForWebKit.so' ! -name 'libSceGLSlimVSH.so' | sort)
 # shellcheck disable=SC2086
-# Keep sceAgcCbNop as an SDK import. Resolving it to zero disables the inline
-# generation chain and leaves only real-frame presentation.
+# Keep sceAgcCbNop as a real import; resolving it to zero disables frame generation.
 "$LLD" -m elf_x86_64 -pie --wrap=open --wrap=fopen ${LLD_EXTRA:-} -z max-page-size=0x4000 -mllvm -emulated-tls --hash-style=gnu \
   -T "$NAT/tooling/native/ps5-pie.ld" -T "$HERE_ORBIS/orbis-shims/ehframe.ld" --eh-frame-hdr \
   --version-script "$MAP" -e module_start --no-dynamic-linker \
@@ -75,7 +79,7 @@ STUBS=$(find "$STUB_DIR" -maxdepth 1 -name '*.so' ! -name 'libScePosixForWebKit.
   "$VK/lib/mesa-util/u_thread.o" "$VK/lib/mesa-util/anon_file.o" "$VK/lib/mesa-util/os_file.o" \
   --whole-archive \
   "$O/driver/libps5vk.ps5.a" "$VK/lib/libvk_runtime.ps5.a" \
-  "$VK/lib/libpsbc_driver.ps5.a" "$VK/lib/libpsbc_support.ps5.a" \
+  "$O/driver/libpsbc_driver.ps5.a" "$VK/lib/libpsbc_support.ps5.a" \
   --no-whole-archive \
   --as-needed $STUBS -L "$SDK/target/lib" \
   "$SDK/target/lib/libc++.a" "$SDK/target/lib/libc++abi.a" \

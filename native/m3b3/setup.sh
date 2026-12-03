@@ -93,9 +93,11 @@ cp -r "$M3/vkloader" /tmp/vkloader
 # 4. the module bring-up + allocator override + emutls replacement + version script
 cp "$M3/lsfg_test.cpp" /tmp/lsfg_test.cpp
 cp "$M3/heap.cpp" /tmp/heap.cpp
-cp "$M3/emutls_simple.cpp" /tmp/emutls_simple.cpp
 cp "$M3/fs_paths.cpp" /tmp/fs_paths.cpp
 cp "$M3/logging_config.h" /tmp/logging_config.h
+cp "$M3/display_queue.h" /tmp/display_queue.h
+cp "$M3/visual_settings.h" /tmp/visual_settings.h
+cp "$M3/emutls_simple.cpp" /tmp/emutls_simple.cpp
 cp "$M3/dispatch_spv.h" /tmp/dispatch_spv.h
 cp "$M3/dispatch_img_spv.h" /tmp/dispatch_img_spv.h   # probes/c0-images (gen_img_spv_h.py)
 cp "$M3/golden_c0.h" /tmp/golden_c0.h                 # the golden c0 stage (gen_golden_h.py)
@@ -108,10 +110,68 @@ echo "#define G6_MULTIGEN $G6_MULTIGEN" >> /tmp/g6_build_config.h
 echo "#define G6_LSFG_QUALITY $G6_LSFG_QUALITY" >> /tmp/g6_build_config.h
 echo "#define G6_MVVIEW $G6_MVVIEW" >> /tmp/g6_build_config.h
 echo "#define G6_MVFG $G6_MVFG" >> /tmp/g6_build_config.h
+echo "#define FG_LOW_LATENCY_TEST 1" >> /tmp/g6_build_config.h
+G6_FSR3=${G6_FSR3:-$G6_MVFG}
+if [ "$G6_FSR3" = 1 ] && [ "$G6_MVFG" != 1 ]; then
+  echo "setup.sh: G6_FSR3 needs G6_MVFG=1" >&2
+  exit 1
+fi
+echo "#define G6_FSR3 $G6_FSR3" >> /tmp/g6_build_config.h
+# G6_PROF=1 (dev builds only, off by default): /data/ps5-lsfg/prof-<name> leaves parts of the block out, to measure them
+echo "#define G6_PROF ${G6_PROF:-0}" >> /tmp/g6_build_config.h
 cp "$M3/mvfg.inc" /tmp/mvfg.inc           # motion-vector frame generation (included only with G6_MVFG=1)
+if [ "$G6_FSR3" = 1 ]; then
+  fsr3_want=$(python3 -c 'import hashlib,sys; h=hashlib.sha256(); [h.update(open(p,"rb").read().replace(b"\r",b"")) for p in sys.argv[1:]]; print(h.hexdigest()[:16])' \
+    "$M3/fsr3/of_luma.comp" "$M3/fsr3/of_downsample.comp" "$M3/fsr3/of_scd.comp" "$M3/fsr3/of_scd_finalize.comp" \
+    "$M3/fsr3/of_search.comp" "$M3/fsr3/of_filter.comp" "$M3/fsr3/of_scale.comp" "$M3/fsr3/of_warp.comp" \
+    "$M3/fsr3/fi_of_clear.comp" "$M3/fsr3/fi_of_scatter.comp" "$M3/fsr3/fi_of_resolve.comp" \
+    "$M3/fsr3/fi_mv_prep.comp" "$M3/fsr3/fi_mv_scatter_keys.comp" "$M3/fsr3/fi_mv_scatter_write.comp" \
+    "$M3/fsr3/fi_mv_down4.comp" "$M3/fsr3/fi_resolve.comp")
+  fsr3_have=$(sed -n 's/^#define FSR3_SRC_HASH "\([0-9a-f]*\)".*/\1/p' "$M3/fsr3_spv.h")
+  if [ "$fsr3_have" != "$fsr3_want" ]; then
+    echo "FAIL: fsr3_spv.h is stale (built from ${fsr3_have:-unknown}, the tree has $fsr3_want): run native/m3b3/fsr3/gen_fsr3_spv_h.sh" >&2
+    exit 1
+  fi
+  cp "$M3/fsr3.inc" /tmp/fsr3.inc
+  cp "$M3/fsr3_spv.h" /tmp/fsr3_spv.h
+fi
+cp "$M3/menu.inc" /tmp/menu.inc           # the in-game menu (included by the inline loop)
+cp "$M3/menu_draw.h" /tmp/menu_draw.h     # its look + compositing (no console code; menu_preview.py runs it on a PC)
+cp "$M3/menu_font.h" /tmp/menu_font.h     # its text (gen_menu_font.py from DejaVu Sans)
+# mvfg_spv.h must be compiled from the mvfg.comp in the tree (2b0249f changed the shader without regenerating it, so
+# its builds kept running the older resolve): refuse a stale header instead of building with it
+mvfg_want=$(tr -d '\r' < "$M3/mvfg.comp" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)
+mvfg_have=$(sed -n 's/^#define MVFG_SRC_HASH "\([0-9a-f]*\)".*/\1/p' "$M3/mvfg_spv.h")
+if [ "$mvfg_have" != "$mvfg_want" ]; then
+  echo "FAIL: mvfg_spv.h is stale (built from mvfg.comp ${mvfg_have:-unknown}, the tree has $mvfg_want): run native/m3b3/gen_mvfg_spv_h.sh" >&2
+  exit 1
+fi
+# the same guard for mvview_spv.h (both of its sources, in this order, no separator), so editing mvview.comp
+# or mvcalib.comp without regenerating cannot silently ship the old shader
+mvview_want=$({ tr -d '\r' < "$M3/mvview.comp"; tr -d '\r' < "$M3/mvcalib.comp"; } | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)
+mvview_have=$(sed -n 's/^#define MVVIEW_SRC_HASH "\([0-9a-f]*\)".*/\1/p' "$M3/mvview_spv.h")
+if [ "$mvview_have" != "$mvview_want" ]; then
+  echo "FAIL: mvview_spv.h is stale (built from mvview.comp + mvcalib.comp ${mvview_have:-unknown}, the tree has $mvview_want): run native/m3b3/gen_mvview_spv_h.sh" >&2
+  exit 1
+fi
+cp "$M3/lsfg_hdr.inc" /tmp/lsfg_hdr.inc   # LSFG with 10-bit display buffers (opt-in, included with mvfg.inc)
+if [ "$G6_MVFG" = 1 ]; then
+  post_want=$(tr -d '\r' < "$M3/post_rcas.comp" | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-16)
+  post_have=$(sed -n 's/^#define POST_SRC_HASH "\([0-9a-f]*\)".*/\1/p' "$M3/post_spv.h")
+  if [ "$post_have" != "$post_want" ]; then
+    echo "FAIL: post_spv.h is stale (built from post_rcas.comp ${post_have:-unknown}, the tree has $post_want): run native/m3b3/gen_post_spv_h.sh" >&2
+    exit 1
+  fi
+  cp "$M3/post_rcas.inc" /tmp/post_rcas.inc
+  cp "$M3/post_spv.h" /tmp/post_spv.h
+fi
+cp "$M3/padhook.inc" /tmp/padhook.inc     # remote camera control for unattended testing (final-1160)
 cp "$M3/mvfg_spv.h" /tmp/mvfg_spv.h       # its passes (gen_mvfg_spv_h.sh from mvfg.comp)
 cp "$M3/mvview.inc" /tmp/mvview.inc       # the motion-vector view (included only with G6_MVVIEW=1)
+cp "$M3/upscale_live.inc" /tmp/upscale_live.inc # the live render resolution (included by mvview.inc)
+cp "$M3/dcbprobe.inc" /tmp/dcbprobe.inc   # one-shot frame command-buffer dump (/data/ps5-lsfg/dcbdump; inline loop)
 cp "$M3/mvcalib.inc" /tmp/mvcalib.inc     # its phase-1 calibration capture (included by mvview.inc)
+cp "$M3/uimocap.inc" /tmp/uimocap.inc     # the UI-motion capture (included by mvcalib.inc)
 cp "$M3/mvview_spv.h" /tmp/mvview_spv.h   # its shader (gen_mvview_spv_h.sh from mvview.comp)
 rm -f /tmp/do_frame_zc.inc
 if [ "$G6_ZEROCOPY" = 1 ]; then

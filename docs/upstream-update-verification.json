@@ -1,0 +1,48 @@
+{
+  "upstream_commit": "192a8b9c8f3af1fdaa46c2ff38ab3ac5714439fc",
+  "auto_elf_sha256": "68e410267e3230ac8db40feaff34af61e8f9085a206863b3ad20370bbf324efc",
+  "manual_elf_sha256": "878fff990beec2bb92ed5b74fa310757f503d4af4bfb3259197e2a2ecb3ec772",
+  "module_sha256": "ddc9200f9d61e29f944a5fe31269099846c100c80956bbfe8852481730af000d",
+  "default_generator": "LSFG in SDR when mvfg flag is absent; HDR auto-selects MVFG unless the optional LSFG HDR path is selected",
+  "firmware": "9.60 explicit user-confirmed memory recipe retained; new full update NOT console tested",
+  "queue_60hz": 1,
+  "data_directory": "/data/ps5-lsfg/",
+  "features": [
+    "latest pacing and refresh tracking",
+    "late-block recovery",
+    "Zen 2 copies",
+    "allocator alignment",
+    "new MVFG/HDR shaders",
+    "in-game menu",
+    "optional stats overlay",
+    "built-in game patches",
+    "resident auto-launch and crash recovery"
+  ],
+  "validation": {
+    "required_imports": "Required AGC / video-output imports present: sceAgcCbNop, sceAgcCbReleaseMem, sceVideoOutSubmitFlip, sceVideoOutSetFlipRate",
+    "nested_elf_identity": "passed",
+    "elf_layout_and_segments": "passed",
+    "compiled_source_staging_matches": "passed",
+    "shader_source_hashes": "passed",
+    "firmware_hook_tests": "passed",
+    "queue_simulation": "passed",
+    "timing_late_block_and_copy_tests": "passed",
+    "allocator_reuse_alignment": "passed; old allocator correctly rejected by negative control",
+    "single_folder_and_quiet_file_tests": "passed",
+    "menu_flags_and_auto_health": "passed",
+    "shell_python_syntax": "passed",
+    "previous_elf_hashes": "unchanged"
+  },
+  "console_tested": false,
+  "fps_gain_measured": false,
+  "input_latency_gain_measured": false,
+  "stutter_free_verified": false,
+  "github_modified": false,
+  "previous_payloads": {
+    "output/BasePS5-FrameGen.elf": "24309538b4c6717e3babad99a19550492b410b74f21e4194c9960d9040fad116",
+    "output/BasePS5-FrameGen-Quiet.elf": "391f61ee01fc75dfd50b1af541cb0e1dd3902ee3ce938d3d9041378de8cc504a",
+    "output/latency-test/BasePS5-FrameGen.elf": "fa66f248e096b1fec859ca2cb803bf49e30f4fd200b68bb0b931745074d897cd",
+    "output/zero-queue-test/test.elf": "bf28b64d17f37c2f2b4c3718522b9c3267f67fe66139f5bb0af7dd9b7bfbe926"
+  },
+  "attached_auto_modules_identical": true
+}

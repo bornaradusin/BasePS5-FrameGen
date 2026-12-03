@@ -49,7 +49,7 @@ static bool suppressed_diagnostic(const char *path) {
     if (!extension || (std::strcmp(extension, ".txt") &&
                        std::strcmp(extension, ".bin") && std::strcmp(extension, ".raw")))
         return false;
-    return std::strcmp(name, "fg-loader.txt") && std::strcmp(name, "lsfg-err.txt") &&
+    return std::strcmp(name, "fg-loader-prev.txt") && std::strcmp(name, "fg-loader.txt") && std::strcmp(name, "sensors.txt") && std::strcmp(name, "lsfg-err.txt") &&
            std::strcmp(name, "lsfg-crash.txt");
 #endif
 }

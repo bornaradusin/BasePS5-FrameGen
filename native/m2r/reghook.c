@@ -51,13 +51,12 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
     s->last[3] = count;
     s->last[4] = attr;
     /* Copy the game's attribute struct at CALL time - the pointer is stale by the time anything reads
-     * it later (item 62: the bytes 0.5 s after the call were stack garbage). attr0 = first call,
-     * attr1 = latest; the pixel-format word lets HDR be detected instead of the /data flag. */
-    if (attr) {
+     * it later (item 62: the bytes 0.5 s after the call were stack garbage). attr0 = the first call (any set, a
+     * diagnostic); attr1 = the latest call ours were appended to (below), whose pixel format the module reads. */
+    if (attr && !s->first_attr_seen) {
         const volatile uint64_t *ap = (const volatile uint64_t *)(uintptr_t)attr;
-        uint64_t *dst = s->first_attr_seen ? s->attr1 : s->attr0;
         for (int i = 0; i < 8; i++)
-            dst[i] = ap[i];
+            s->attr0[i] = ap[i];
         s->first_attr_seen = 1;
     }
 
@@ -81,6 +80,12 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
                 void *v = 0;
                 s->map_rc[i] = ((map_t)s->fn_map)(&v, s->buf_bytes, 0x33, 0, phys, 0x20000);
                 s->buf_virt[i] = (uint64_t)(uintptr_t)v;
+            }
+            /* a buffer we could not get (too little free memory on this console / firmware): stop taking memory and
+             * append none, so the game's own registration goes through unchanged and frame generation stays off */
+            if (s->alloc_rc[i] != 0 || s->map_rc[i] != 0 || !s->buf_virt[i]) {
+                s->want_expand = 0;
+                break;
             }
         }
         /* ---- 13.00: place our direct memory at the TOP of [0, dms) ----
@@ -123,7 +128,10 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
         struct vbuf ext[14];
         for (uint64_t i = 0; i < gc; i++) {
             ext[i] = gb[i];
-            if (i < 2 && !s->expanded)
+            /* on every registration, not only the first: a re-registration can bring different buffers (13.60 with
+             * HDR output: the third one has a NEW buffer 0, its buffer 1 is the old buffer 0), and the module reads
+             * these per frame - a stale address means copying a buffer the game no longer shows */
+            if (i < 2)
                 s->game_bufs[i] = gb[i].data;
         }
         for (uint64_t i = 0; i < n; i++) {
@@ -142,6 +150,11 @@ reg_entry(uint64_t handle, uint64_t set_index, uint64_t start_index, uint64_t bu
         const int32_t rc = ((reg_fn)s->orig_register)((int32_t)handle, (int32_t)set_index, (int32_t)start_index, ext,
                                                       (int32_t)(gc + n), (void *)(uintptr_t)attr, (int32_t)a7,
                                                       (void *)(uintptr_t)a8);
+        if (rc == 0) { /* only the set that carries ours: another set's format says nothing about it */
+            const volatile uint64_t *ap = (const volatile uint64_t *)(uintptr_t)attr;
+            for (int i = 0; i < 8; i++)
+                s->attr1[i] = ap[i];
+        }
         if (s->expand_count++ == 0)
             s->expand_first_rc = rc;
         s->expand_rc = rc;

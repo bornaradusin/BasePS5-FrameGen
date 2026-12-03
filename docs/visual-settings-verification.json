@@ -1,0 +1,81 @@
+{
+  "upstream_commit": "192a8b9c8f3af1fdaa46c2ff38ab3ac5714439fc",
+  "auto_elf_sha256": "f6b16d3e6a67dc4232cfb0c136fa187f8b2dbeb4dc1d4c8e0d45a9c2040cc080",
+  "manual_elf_sha256": "6a6bcc6f5dd3a304bfd56ae9a5206bc959d53bfd61f324a42fa89f605fee2b68",
+  "module_sha256": "c536c9cf461e66eca3a9bddc2b91302265c5cfad4faf12491edb89c67d2cb750",
+  "target": {
+    "console": "base PS5",
+    "firmware": "9.60",
+    "title_id": "PPSA38500",
+    "version": "01.002.001"
+  },
+  "defaults": {
+    "resolution": 60,
+    "lod_scale": "stock",
+    "vignette": "on",
+    "depth_of_field": "on",
+    "lens_flare": "on",
+    "motion_blur": "on unless legacy patch-noblur is present",
+    "queue_pending_near_60hz": 1,
+    "sdr_generator": "LSFG unless MVFG was explicitly selected"
+  },
+  "data_directory": "/data/ps5-lsfg/",
+  "visual_config": "/data/ps5-lsfg/visuals.cfg",
+  "external_xml_required": false,
+  "visual_changes_apply": "next game process launch",
+  "resolution_presets": [
+    "stock",
+    25,
+    30,
+    35,
+    40,
+    45,
+    50,
+    55,
+    60,
+    65
+  ],
+  "lod_presets": [
+    "stock",
+    50,
+    60,
+    70,
+    75,
+    80,
+    90,
+    100
+  ],
+  "validation": {
+    "required_imports": "Required AGC / video-output imports present: sceAgcCbNop, sceAgcCbReleaseMem, sceVideoOutSubmitFlip, sceVideoOutSetFlipRate",
+    "nested_elf_identity": "passed",
+    "elf_segments": "passed",
+    "staged_module_sources": "passed",
+    "config_and_patch_transactions": "passed: presets, original-byte refusal, partial-write rollback, readback",
+    "launch_integration": "passed: stopped process and fingerprint gates, all 9 writes, idempotency, stock restore",
+    "menu": "passed: navigation, 80 resolution/LOD combinations, save failure reversion",
+    "render_preview": "passed: actual SDR and HDR menu/compositing, all three pages fit",
+    "xml_parity": "passed: 50/55/60% resolution and vignette/DOF/lens flare off match supplied XML",
+    "single_folder_config_io": "passed with actual open/fopen wrappers",
+    "shell_python_syntax": "passed",
+    "previous_full_update_elfs": "unchanged",
+    "engine_queue_firmware_and_shader_sources": "unchanged from the previously verified full update",
+    "vendored_driver_inputs": "required Mesa .o inputs restored and preserved in source archive"
+  },
+  "original_byte_reference_commits": {
+    "Kuroosh/vice-mod-menu-ps5": "ae6d9e137706d5aa7bd7c3c4d93fca7df317d08d",
+    "HSgod/ps5-fpsunlocker-gta6": "6abaf0bd6f646e795af375c28bc30018855a1755"
+  },
+  "changed_existing_source_files": [
+    "README.md",
+    "native/m3b3/menu.inc",
+    "native/m3b3/menu_draw.h",
+    "native/m3b3/menu_preview.cpp",
+    "native/m3b3/setup.sh",
+    "native/one/patches.inc"
+  ],
+  "console_tested": false,
+  "fps_gain_measured": false,
+  "latency_gain_measured": false,
+  "stutter_free_verified": false,
+  "github_modified": false
+}

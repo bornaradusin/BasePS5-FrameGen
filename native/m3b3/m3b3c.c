@@ -16,6 +16,7 @@
  *
  * Success = the marker file appears (module_start ran and its imports resolved) + the call returned.
  */
+#include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -38,6 +39,7 @@
 #include "threadblob_blob.h"
 #include "alloc_shared.h"
 #include "reg_shared.h" /* the reghook's struct: read mod_region (the pre-allocated module region) */
+int64_t sceKernelGetDirectMemorySize(void); /* libkernel: base PS5 or Pro (the flip-hook pool) */
 
 /* the embedded ps5vk module (mod-native.elf) as a raw binary object (ld -r -b binary) */
 extern const unsigned char _binary_vk_bin_start[];
@@ -169,6 +171,10 @@ typedef struct app_info {
 } app_info_t;
 int sceKernelGetAppInfo(pid_t pid, app_info_t *info);
 
+#ifdef M3B3C_LOG
+/* the one payload (native/one) defines this: every line also goes to its loader log, which players can read */
+void M3B3C_LOG(const char *line);
+#endif
 static void out(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void out(const char *fmt, ...) {
     char line[1024];
@@ -179,7 +185,14 @@ static void out(const char *fmt, ...) {
     fputs(line, stdout);
     fflush(stdout);
     klog_printf("m3b2c: %s", line);
+#ifdef M3B3C_LOG
+    M3B3C_LOG(line);
+#endif
 }
+/* the verdict main returns (the one payload reports it): 0 = module_start ran and wrote its marker; 4 = module_start
+ * returned an error; 5 = it returned 0 but its marker file in /data is missing (the game cannot write /data?);
+ * 6 = it never returned; 1 = stopped before the call (an ABORT, or the image could not be read by the game). */
+static int g_verdict = 1;
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
     nanosleep(&ts, NULL);
@@ -309,6 +322,7 @@ static int decode_id(const char *s) {
 }
 
 int main(void) {
+    (void)mkdir("/data/ps5-lsfg", 0777); /* every log goes here */
     signal(SIGPIPE, SIG_IGN); /* a dropped 9021 client must not kill the loader mid-run */
     out("m3b2c: load a real SCE module (with imports) into the game and resolve its imports\n");
     raise_rights();
@@ -433,7 +447,17 @@ dyn_done:
         out("ABORT: SetFlip GOT mismatch\nm3b2c: done\n");
         return 1;
     }
+#ifdef M3B3C_CAVE
+    /* the one payload (v0.6, cave.inc): the threadblob's place in the text padding, chosen at the launch hook around
+     * other mods already there (its usual 0x8f6b000 when free) and checked again here: still all zero */
+    const uintptr_t cave = M3B3C_CAVE((int)pid, base), data = base + VA_DATA;
+    if (!cave) {
+        out("ABORT: no free place for the module loader in the game's code area (see the code area lines)\nm3b2c: done\n");
+        return 1;
+    }
+#else
     const uintptr_t cave = base + VA_CAVE, data = base + VA_DATA;
+#endif
     uint64_t cur = 0;
     rd(pid, got, &cur, 8);
     if (cur == cave || !cur || (cur >= base && cur < base + VA_EBOOT_END)) {
@@ -502,6 +526,19 @@ dyn_done:
     s.fn_calloc = calloc_fn;
     s.fn_realloc = realloc_fn;
     s.fn_posix_memalign = posix_memalign_fn;
+    /* the stats overlay's sensors (optional: an unresolved one only shows "--") */
+    s.fn_cpu_temp = lib_sym(pid, kl, 3, "sceKernelGetCpuTemperature");
+    s.fn_soc_temp = lib_sym(pid, kl, 3, "sceKernelGetSocSensorTemperature");
+    s.fn_fan_duty = lib_sym(pid, kl, 3, "sceKernelGetCurrentFanDuty");
+    s.fn_cpu_usage = lib_sym(pid, kl, 3, "sceKernelGetCpuUsage");
+    s.fn_thread_name = lib_sym(pid, kl, 3, "sceKernelGetThreadName");
+    s.fn_soc_clock = lib_sym(pid, kl, 3, "sceKernelGetSocClock");
+    s.fn_soc_power = lib_sym(pid, kl, 3, "sceKernelGetSocPowerConsumption");
+    out("  stats sensors: cpu temp %#lx soc temp %#lx fan %#lx cpu usage %#lx thread name %#lx soc clock %#lx "
+        "soc power %#lx\n",
+        (unsigned long)s.fn_cpu_temp, (unsigned long)s.fn_soc_temp, (unsigned long)s.fn_fan_duty,
+        (unsigned long)s.fn_cpu_usage, (unsigned long)s.fn_thread_name, (unsigned long)s.fn_soc_clock,
+        (unsigned long)s.fn_soc_power);
     s.thread_entry_addr = cave + THREAD_ENTRY_OFF;
     s.alloc_size = total_size;
     s.entry_offset = entry_offset;
@@ -512,8 +549,31 @@ dyn_done:
      * for a 1.25 GiB pool next to the game (docs/base-ps5-11.40). */
 #ifndef M3B3C_SF_POOL_BYTES
 #define M3B3C_SF_POOL_BYTES 0x50000000ULL
+#define M3B3C_SF_POOL_AUTO 1 /* no size given at build time: none on a base PS5 (below) */
 #endif
     s.pool_bytes = M3B3C_SF_POOL_BYTES;
+#ifdef M3B3C_SF_POOL_AUTO
+    /* A base PS5 has no room for the pool next to the game (docs/base-ps5-11.40: every base session ran without it),
+     * so one build serves both: told apart by direct memory as one/patches.inc does for "GPU memory -1 GiB" (12438 MiB
+     * on base consoles, 13654 MiB on a Pro; the line at 12.75 GiB, a reading below 8 GiB is not trusted and keeps the
+     * pool). SF_POOL_BYTES at build time still sets it outright. */
+    {
+        const int64_t dms = sceKernelGetDirectMemorySize();
+        /* (review) by hand when the reading is wrong: /data/ps5-lsfg/nopool = a base PS5's (none), /data/ps5-lsfg/pool =
+         * a Pro's - a reading below 8 GiB is not trusted and keeps the pool, which a base PS5 has no room for */
+        struct stat pst;
+        const int force_off = stat("/data/ps5-lsfg/nopool", &pst) == 0, force_on = !force_off && stat("/data/ps5-lsfg/pool", &pst) == 0;
+        const int trusted = dms >= (INT64_C(8) << 30);
+        const int base = force_off || (!force_on && trusted && dms < (INT64_C(13056) << 20));
+        if (base)
+            s.pool_bytes = 0;
+        out("flip-hook pool: %s (direct memory %lld MiB%s)\n",
+            base ? "none - a base PS5, the driver maps its own memory" : "1.25 GiB (not a base PS5)",
+            (long long)(dms >> 20),
+            force_off ? ", /data/ps5-lsfg/nopool" : force_on ? ", /data/ps5-lsfg/pool"
+            : !trusted ? " - not a reading to trust: on a base PS5 /data/ps5-lsfg/nopool turns the pool off" : "");
+    }
+#endif
     /* the module writes its own marker; open/write/close fn pointers are not used by module_start */
     s.fn_open = 0;
     s.fn_write = 0;
@@ -731,7 +791,9 @@ dyn_done:
                     soname[k] = 0;
                     /* the module records ".prx"; kernel_dynlib_handle wants ".sprx" */
                     const size_t sl = strlen(soname);
-                    if (sl >= 4 && strcmp(soname + sl - 4, ".prx") == 0)
+                    /* ".sprx" is one byte longer than ".prx": only rename when it still fits
+                     * (sl == 63 would write the NUL one byte past soname[64]) */
+                    if (sl >= 4 && sl + 1 < sizeof(soname) && strcmp(soname + sl - 4, ".prx") == 0)
                         strcpy(soname + sl - 4, ".sprx");
                 }
                 char nid[32];
@@ -822,6 +884,9 @@ dyn_done:
         if (s.image_loaded != 1) {
             out("ABORT: the thread did not fully read the image (status %lu: 2=short 3=open-failed 0=timeout)\n",
                 (unsigned long)s.image_loaded);
+            if (s.image_loaded == 3) /* v0.5 testers (base 13.60, 12.40): the plain reason, not just the code */
+                out("  -> the game could not open " IMAGE_PATH ": the game process cannot reach /data on this console. "
+                    "Start ShadowMount+ (or reinstall it from the payload manager), then launch the game again.\n");
             goto restore;
         }
         if (s.image_checksum != sum) {
@@ -859,6 +924,7 @@ dyn_done:
         const uint64_t one = 1;
         wr(pid, data + __builtin_offsetof(struct alloc_shared, blob_ready), &one, 8, NULL);
     }
+    g_verdict = 6; /* the call is on its way: until the verdict below, "never returned" */
     waited = 0;
     /* the full LSFG bring-up compiles ~76 pipelines: ~11 s on 11.40, ~3 min on 13.00 under the backport
      * shim (run m3b3c-bringup-20261128-072016), then the frame loop's warm-up. Wait up to 6 min: giving up
@@ -877,11 +943,14 @@ dyn_done:
     out("called %lu call_result %ld (module_start returns 0)\n", (unsigned long)s.called, (long)s.call_result);
 
     if (s.called && s.call_result == 0) {
-        out("SUCCESS: module_start completed successfully (shared-memory result).\n");
+        g_verdict = 0;
+        out("SUCCESS: module_start completed (shared-memory result).\n");
     } else if (s.called) {
+        g_verdict = 4;
         out("module_start returned %ld (expected 0).\n", (long)s.call_result);
     } else {
-        out("module_start never returned within 6 min (hung or crashed).\n");
+        g_verdict = 6;
+        out("module_start never returned within 6 min (hung or crashed - check /data/ps5-lsfg/lsfg-dbg.txt).\n");
     }
 #else
     {
@@ -905,14 +974,10 @@ restore:
             /* M3d: the module's frame loop owns the SetFlip GOT from here (its hook restores
              * the original itself when its burst ends); restoring here would kill it. */
             out("GOT left to the module's frame loop (its hook restores it when done)\nm3b2c: done\n");
-            return 0;
+            return g_verdict; /* 0, or 5 when its marker file is missing */
         }
         set_got(pid, got, cur, "GOT -> original");
     }
     out("restored (thread asked to stop)\nm3b2c: done\n");
-#if RUN_ENTRY
-    return 1; /* Shared-memory completion did not report success. */
-#else
-    return 0;
-#endif
+    return g_verdict;
 }

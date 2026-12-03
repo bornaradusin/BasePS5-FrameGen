@@ -27,10 +27,10 @@ int32_t sceKernelAllocateDirectMemory(int64_t, int64_t, size_t, size_t, int, int
 }
 int32_t sceKernelMapDirectMemory(void **addr, size_t len, int, int, int64_t, size_t)
 {
-    void *p = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    void *p = mmap(nullptr, len + 0x400000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED)
         return -1;
-    *addr = p;
+    *addr = (void *)((((uintptr_t)p + 0x1fffff) & ~(uintptr_t)0x1fffff) + 0x4000);
     return 0;
 }
 }

@@ -14,6 +14,7 @@
  *
  * Success = call_result 42 + the marker file, i.e. "a real PIE with relocations loads and runs inside the game".
  */
+#include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -226,6 +227,7 @@ static uintptr_t lib_sym(pid_t pid, const char *const *libs, int nlibs, const ch
 }
 
 int main(void) {
+    (void)mkdir("/data/ps5-lsfg", 0777); /* every log goes here */
     out("m3b2b: load a real PIE into the game and run its entry\n");
     raise_rights();
     const pid_t pid = find_game();

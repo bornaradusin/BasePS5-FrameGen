@@ -1,6 +1,6 @@
 /* lsfg_test.cpp - M3c step 1: stand up the full LSFG backend inside the game (device + VMA + Lossless.dll shaders +
  * Backend::Create). Uses the VKLoader function pointers (the driver's vk* are dynamic via vk_icdGetInstanceProcAddr).
- * Reports completion through alloc_shared, without status files. frame_format R8G8B8A8 (the game's buffers are 32bpp, see M2a); 3840x2160.
+ * Writes /data/ps5-lsfg/lsfg-ok.txt on success. frame_format R8G8B8A8 (the game's buffers are 32bpp, see M2a); 3840x2160.
  */
 #include "GS/Renderers/Vulkan/VKLoader.h"
 #include "lsfg_backend.h"
@@ -19,15 +19,52 @@ extern "C" void ps5vk_ps5_set_pool(void *base, uint64_t bytes);
 #include <signal.h>
 #include <unistd.h>
 #include <ucontext.h>
+#include <sys/stat.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+/* Every log goes to one folder, /data/ps5-lsfg/lsfg. The Vulkan driver is linked prebuilt (driver/prebuilt) and
+ * writes its own logs to /data/ps5-lsfg/*.txt, so build-lsfg.sh renames its open and fopen to these two, which send a
+ * file directly in /data named ps5-... to the folder and pass everything else through untouched. */
+#define PS5FG_LOG_DIR "/data/ps5-lsfg"
+static const char *ps5fg_log_path(const char *p, char *buf, size_t n)
+{
+    if (!p || strncmp(p, "/data/ps5-", 10) != 0 || strchr(p + 6, '/') || strlen(p) + sizeof(PS5FG_LOG_DIR) >= n)
+        return p;
+    snprintf(buf, n, PS5FG_LOG_DIR "/%s", p + 6);
+    return buf;
+}
+extern "C" int ps5fg_log_open(const char *path, int flags, ...)
+{
+    int mode = 0;
+    if (flags & O_CREAT)
+    {
+        va_list ap;
+        va_start(ap, flags);
+        mode = va_arg(ap, int);
+        va_end(ap);
+    }
+    char buf[192];
+    return open(ps5fg_log_path(path, buf, sizeof(buf)), flags, mode);
+}
+extern "C" FILE *ps5fg_log_fopen(const char *path, const char *how)
+{
+    char buf[192];
+    return fopen(ps5fg_log_path(path, buf, sizeof(buf)), how);
+}
 
 #define LSFG_FOLDER "/data/ps5-lsfg"
 #define LSFG_W 3840u
 #define LSFG_H 2160u
 #define LSFG_FORMAT VK_FORMAT_R8G8B8A8_UNORM
 
-/* Status lives in alloc_shared. Keep marker entry points for the LSFG code,
- * but do not create status files. */
+
+
+/* write a single-digit step to /data/ps5-lsfg/lsfg-step.txt so a crash is localised */
 static void mark(int n) { (void)n; }
+
+/* two-digit step marker, callable from the LSFG sources (e.g. lsfg_backend.cpp) */
 extern "C" void lsfg_mark(int n) { (void)n; }
 
 /* the app_crt C runtime init, linked but invoked manually (module_start is the entry, not _start) */
@@ -194,7 +231,12 @@ static VkCommandBuffer g_cmd = VK_NULL_HANDLE;
 static uint32_t g_qf = 0;
 
 static uint64_t g_orig_setflip = 0;
-static uint64_t g_game_bufs[2] = {0, 0};
+/* the game's two display buffers, read live from the reghook's struct: the game may register new ones later (13.60
+ * with HDR output: a new buffer 0 at its third registration), and the reghook records every registration */
+static inline uint64_t game_buf(uint32_t i)
+{
+    return ((volatile struct reg_shared *)REG_STRUCT_ADDR)->game_bufs[i & 1u];
+}
 static uint64_t g_our_bufs[4] = {0, 0, 0, 0};
 static uint64_t g_our_start = 2;
 static uint64_t g_buf_bytes = BUF_BYTES_EXPECTED;
@@ -202,6 +244,14 @@ static bool g_loop_ready = false;
 /* the frame worker's stack ((b3) in module_start): static, page aligned, in the module's own image */
 alignas(0x4000) static uint8_t g_worker_stack[8u * 1024u * 1024u];
 extern "C" void lsfg_heap_stats(int *tries, int *chunks, int32_t *alloc_rc, int32_t *map_rc, int *records);
+extern "C" bool lsfg_heap_probe(void);                        /* heap.cpp: one kernel chunk now, or false */
+extern "C" void lsfg_heap_arena(void *base, size_t size);     /* heap.cpp: a block for the small-block arena */
+extern "C" void lsfg_heap_scope(int delta);                   /* heap.cpp: +1 / -1 around building pipelines */
+extern "C" void lsfg_heap_arena_stats(size_t *size, size_t *used, size_t *live, size_t *peak, unsigned long long *allocs,
+                                      unsigned long long *full);
+extern "C" void lsfg_heap_add_chunk(void *base, size_t size); /* heap.cpp: a chunk the module hands over */
+#define HEAP_FROM_POOL (64ull << 20) /* the pool's last 64 MiB for the heap, when the kernel gives it no chunk */
+static uint64_t g_heap_from_pool = 0;
 static volatile bool g_stopped = false;
 /* an error stop (device lost, AGC refused, a flip failed): the toggle never re-arms after one */
 static volatile bool g_fatal = false;
@@ -266,12 +316,48 @@ static inline uint64_t tsc(void)
 
 /* the eboot's .got is RELRO (read-only) at runtime - the loader payload writes it via
  * kernel_proc_copyin, but user code must lift the page first (the rtld did the same). */
+/* sceAgcDriverSubmitDcb's GOT slot (NID UglJIZjGssM), on the same page as SetFlip's: dcbprobe.inc's hook goes in with
+ * the flip hook, in the one RELRO lift (a second lift at runtime faulted, run 191246). It only forwards unless the
+ * probe is capturing. */
+#define SUBMITDCB_GOT_ADDR (GAME_BASE + 0xa3eb480)
+/* the build switches (G6_MVVIEW below): the header is included again before loop_label.inc (identical defines); without
+ * this the #if G6_MVVIEW blocks here were compiled out silently and the hook never went in (probes 2 and 4) */
+#include "g6_build_config.h"
+#ifndef G6_MVVIEW
+#error "g6_build_config.h does not define G6_MVVIEW"
+#endif
+static uint64_t g_orig_submitdcb = 0;      /* the game's SubmitDcb (0: the hook is not installed) */
+static uint64_t g_submitdcb_slot_value = 0; /* what the slot held at install (logged) */
+extern "C" int32_t sceAgcDriverSubmitDcb(void *description); /* this module's own import: the slot must match it */
+#if G6_MVVIEW
+static uint64_t dcbp_submit_hook(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);
+#endif
+
 static bool write_setflip_got(uint64_t value)
 {
     const uint64_t page = SETFLIP_GOT_ADDR & ~0x3fffull; /* 16 KiB PS5 page */
     if (mprotect((void *)(uintptr_t)page, 0x4000, 0x3 /* PROT_READ|PROT_WRITE */) != 0)
         return false;
     *(volatile uint64_t *)SETFLIP_GOT_ADDR = value;
+#if G6_MVVIEW
+    /* the SubmitDcb hook, only if its slot holds a resolved system function (not an eboot lazy stub) and is on the
+     * page just made writable */
+    if ((SUBMITDCB_GOT_ADDR & ~0x3fffull) == page)
+    {
+        /* the slot is right only if it holds what this module's own import of sceAgcDriverSubmitDcb resolved to - or
+         * nothing yet: probe 3's census found it resolved to exactly that later in the same session (it is bound after
+         * this point), so an empty slot is installed too, forwarding to our own import (the same library function).
+         * If the loader binds it afterwards, it overwrites the hook: the probe then just sees no submissions. */
+        const uint64_t cur = *(volatile uint64_t *)SUBMITDCB_GOT_ADDR;
+        const uint64_t mine = (uint64_t)(uintptr_t)&sceAgcDriverSubmitDcb;
+        g_submitdcb_slot_value = cur;
+        if (mine && (cur == 0 || cur == mine))
+        {
+            g_orig_submitdcb = mine;
+            *(volatile uint64_t *)SUBMITDCB_GOT_ADDR = (uint64_t)(uintptr_t)&dcbp_submit_hook;
+        }
+    }
+#endif
     mprotect((void *)(uintptr_t)page, 0x4000, 0x1 /* PROT_READ: RELRO back */);
     return true;
 }
@@ -1465,10 +1551,14 @@ static int replica_phase(VkDevice device, VmaAllocator allocator, uint32_t qf)
 extern "C" __attribute__((visibility("default"))) int module_start(long argc, const void *argp)
 {
     (void)argp;
+    (void)mkdir(PS5FG_LOG_DIR, 0777); /* the payload made it already; this is for a module loaded by another loader */
 
     /* The threadblob calls the entry as `entry(s)` (one arg), so the shared struct
      * arrives in rdi = argc, not in rsi = argp. Read it from argc. */
     const struct alloc_shared *sh = (const struct alloc_shared *)(uintptr_t)argc;
+#ifdef G6_HAS_MENU
+    g_menu_ash = sh; /* the stats overlay's sensor functions (menu.inc) */
+#endif
     if (sh && sh->fn_malloc)
         lsfg_heap_init((void *(*)(size_t))sh->fn_malloc, (void (*)(void *))sh->fn_free,
                        (void *(*)(size_t, size_t))sh->fn_calloc, (void *(*)(void *, size_t))sh->fn_realloc,
@@ -1478,7 +1568,19 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
      * allocates device memory. Our injected thread can't map much direct memory late (EAGAIN); the
      * driver bump-allocates from this pool instead. (ps5vk_ps5_set_pool declared at file scope.) */
     if (sh && sh->pool_base && sh->pool_bytes)
-        ps5vk_ps5_set_pool((void *)(uintptr_t)sh->pool_base, sh->pool_bytes);
+    {
+        /* 2026-12-01: no 64 MiB kernel chunk for the heap (13.00 under the backport shim) -> the pool's last 64 MiB
+         * become the heap's, before the driver gets the pool: the driver's 32 MiB shader-compiler stacks come from
+         * there instead of the calling thread's stack (heap.cpp, lsfg_heap_probe). Elsewhere nothing changes. */
+        uint64_t pool_bytes = sh->pool_bytes;
+        if (!lsfg_heap_probe() && pool_bytes >= 8 * HEAP_FROM_POOL)
+        {
+            pool_bytes -= HEAP_FROM_POOL;
+            lsfg_heap_add_chunk((void *)(uintptr_t)(sh->pool_base + pool_bytes), (size_t)HEAP_FROM_POOL);
+            g_heap_from_pool = HEAP_FROM_POOL;
+        }
+        ps5vk_ps5_set_pool((void *)(uintptr_t)sh->pool_base, pool_bytes);
+    }
 
 #if FG_VERBOSE_DIAGNOSTICS
     /* diagnostic: dump what the module reads from the shared struct; also reset the
@@ -1588,11 +1690,17 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
                 rc_create = pthread_create(&th, &attr, test_worker, nullptr);
             pthread_attr_destroy(&attr);
         }
+        bool arena_safe = rc_create != 0; /* no test thread ever used this stack */
         if (rc_create == 0)
         {
-            pthread_join(th, nullptr);
-            lsfg_mark(82);
+            arena_safe = pthread_join(th, nullptr) == 0;
+            if (arena_safe) lsfg_mark(82);
         }
+        /* 2026-12-02: the test is over and nothing else ever used this block (it was not freed either: the driver's
+         * own 32 MiB compile stacks then found no room in the heap's chunk on 13.00). It becomes the heap's arena
+         * for small blocks while shaders are compiled (heap.cpp, lsfg_heap_scope). */
+        if (stk && arena_safe)
+            lsfg_heap_arena(stk, 32u * 1024u * 1024u);
     }
 
     /* 1. load the driver's global vk* functions, then create the instance */
@@ -1853,6 +1961,11 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
 #endif
     mark(7);
 
+    /* The marker only tells the loader that start-up got this far. A console whose game can read /data but not
+     * write it (2026-11-30, a tester's base 13.60 with ShadowMount+: the image and Lossless.dll loaded, no
+     * ps5-worker.txt) used to stop here with 11 although everything frame generation needs was up. Carry on: the
+     * loader then sees no marker and reports that the game cannot write /data (its verdict 5). */
+
 
 #if G6_BRINGUP_ONLY
     /* 13.00 foundation test: the in-process loader's file-load + the whole LSFG bring-up (Vulkan
@@ -1965,8 +2078,6 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
             }
             usleep(500000);
         }
-        g_game_bufs[0] = reg->game_bufs[0];
-        g_game_bufs[1] = reg->game_bufs[1];
         for (int i = 0; i < 4; i++)
             g_our_bufs[i] = reg->buf_virt[i];
         g_our_start = reg->our_start;
@@ -2079,6 +2190,10 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
              (unsigned long long)g_tsc_hz, (unsigned long long)hz, (unsigned long long)g_period_ticks);
 #if G6_MULTIGEN
         /* 40->120: 120 Hz -> 2 generated per real at a 40 fps base, 60 Hz -> 1 at 30 (loop_label_multi.inc) */
+#ifdef G6_HAS_MENU
+        if (g_reg_handle >= 0)
+            menu_hz_bringup(g_reg_handle); /* 120 Hz output (menu.inc), before the refresh is measured */
+#endif
         if (g_reg_handle >= 0)
             measure_refresh(g_reg_handle);
         else
@@ -2107,8 +2222,9 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         int h_tries = -1, h_chunks = -1, h_records = -1;
         int32_t h_alloc_rc = 0, h_map_rc = 0;
         lsfg_heap_stats(&h_tries, &h_chunks, &h_alloc_rc, &h_map_rc, &h_records);
-        flog(WORKER_LOG, "heap: kernel chunk tries %d, chunks held %d, last alloc rc 0x%08x map rc 0x%08x, blocks %d\n",
-             h_tries, h_chunks, (unsigned)h_alloc_rc, (unsigned)h_map_rc, h_records);
+        flog(WORKER_LOG, "heap: kernel chunk tries %d, chunks held %d, last alloc rc 0x%08x map rc 0x%08x, blocks %d%s\n",
+             h_tries, h_chunks, (unsigned)h_alloc_rc, (unsigned)h_map_rc, h_records,
+             g_heap_from_pool ? " (one chunk is the pool's last 64 MiB: the kernel had none for the heap)" : "");
         pthread_attr_t attr;
         pthread_t th = {};
         int rc_set = -99, rc_create = -99;
@@ -2133,7 +2249,34 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
         mvview_init(device, allocator); /* the motion-vector view (mvview.inc, inline loop only) */
 #endif
 #if G6_MVFG
-        mvfg_init(device, allocator); /* motion-vector frame generation (mvfg.inc), off until /data/ps5-lsfg/mvfg */
+        /* motion-vector frame generation (mvfg.inc), the default unless /data/ps5-lsfg/fg-lsfg. Its pipelines are built on
+         * the frame worker's 8 MiB stack, not on this thread's (worker_run, loop_label_inline.inc) */
+        {
+            struct mvfg_boot { VkDevice device; VmaAllocator allocator; } boot = {device, allocator};
+            lsfg_heap_scope(1); /* the compiler's small blocks from our own arena, not the game's heap (heap.cpp) */
+            if (!worker_run([](void *p) { mvfg_init(((mvfg_boot *)p)->device, ((mvfg_boot *)p)->allocator); }, &boot, 3000))
+            {
+                flog("/data/ps5-lsfg/worker.txt", "mvfg: the frame worker did not take the start-up job - built on the start-up thread\n");
+                mvfg_init(device, allocator);
+            }
+            lsfg_heap_scope(-1);
+            size_t a_size = 0, a_used = 0, a_live = 0, a_peak = 0;
+            unsigned long long a_allocs = 0, a_full = 0;
+            lsfg_heap_arena_stats(&a_size, &a_used, &a_live, &a_peak, &a_allocs, &a_full);
+            flog("/data/ps5-lsfg/worker.txt",
+                 "heap: arena for the shader compiler %zu MiB: MOTION's pipelines took %llu blocks, %zu KiB at the most, "
+                 "%zu KiB still held, %llu requests it had no room for\n",
+                 a_size >> 20, a_allocs, a_peak >> 10, a_live >> 10, a_full);
+        }
+#endif
+#ifdef G6_HAS_MENU
+        menu_alloc_vma(allocator); /* the in-game menu's canvas + pictures (menu.inc), from the driver's pool */
+#endif
+#if G6_FSR3
+        fsr3_defer(device, allocator); /* FSR 3.1 (fsr3.inc): built on the worker when first selected, not here */
+#endif
+#if G6_MVFG
+        post_rcas_defer(device, allocator); /* RCAS + color (post_rcas.inc): built when first switched on */
 #endif
     }
     /* (c) install the per-flip hook. The GOT currently holds the loader payload's one-shot
@@ -2143,13 +2286,17 @@ extern "C" __attribute__((visibility("default"))) int module_start(long argc, co
     {
         /* the driver's hang dumper is env-gated: turn it on so the first hung step's
          * GPU packets + descriptor tables land in /data for offline analysis */
-        (void)setenv("PS5VK_HANG_DUMP", "/data/ps5-lsfg/hang", 1);
+        (void)setenv("PS5VK_HANG_DUMP", PS5FG_LOG_DIR "/ps5-hang", 1);
         const uint64_t orig = sh ? sh->orig_setflip : 0;
         if (!orig || (orig >= GAME_BASE && orig < GAME_BASE + 0xe7c8000))
             return 16; /* the original must be a libSceAgc function */
         g_orig_setflip = orig;
         if (!write_setflip_got((uint64_t)(uintptr_t)&flip_hook))
             return 17; /* mprotect refused the RELRO lift */
+        flog("/data/ps5-lsfg/worker.txt", "dcbprobe: SubmitDcb hook %s (slot %#llx held %#llx, our import %#llx)\n",
+             g_orig_submitdcb ? "installed" : "NOT installed (the slot does not match our import)",
+             (unsigned long long)SUBMITDCB_GOT_ADDR, (unsigned long long)g_submitdcb_slot_value,
+             (unsigned long long)(uintptr_t)&sceAgcDriverSubmitDcb);
         g_loop_ready = true;
     }
     write_counters("armed");

@@ -23,7 +23,7 @@
  *      and whether 13.00's 0x800299610 is any of them (or even mapped) on this firmware;
  *   5. that every function m2inj needs resolves (it waits forever for a missing one).
  */
-#include <errno.h>
+#include <sys/stat.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -34,7 +34,6 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/sysctl.h>
-#include <sys/stat.h>
 #include <sys/user.h>
 
 #include <ps5/kernel.h>
@@ -90,7 +89,7 @@ static void notify(const char *fmt, ...) {
     (void)sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
-static char g_run_path[96]; /* /data/ps5-lsfg/fwprobe-<date>-<time>.txt */
+static char g_run_path[128]; /* /data/ps5-lsfg/fwprobe-<date>-<time>.txt */
 static void append(const char *path, const char *line) {
     const int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0777);
     if (fd >= 0) {
@@ -385,11 +384,8 @@ static int attached(pid_t pid) {
 }
 
 int main(void) {
+    (void)mkdir("/data/ps5-lsfg", 0777); /* every log goes here */
     signal(SIGPIPE, SIG_IGN);
-    if (mkdir("/data/ps5-lsfg", 0777) != 0 && errno != EEXIST) {
-        fprintf(stderr, "fwprobe: cannot create /data/ps5-lsfg (errno %d); stopping\n", errno);
-        return 1;
-    }
     (void)unlink(LOG_PATH);
     (void)unlink(REGIONS_PATH); /* only written when this run's game check fails: no stale copy from an earlier run */
     {
@@ -406,7 +402,9 @@ int main(void) {
     const uint32_t fw = kernel_get_fw_version();
     const struct fw_profile *p = fw_profile_for(fw);
     out("[1] firmware: kernel_get_fw_version %#010x (masked %#010x) -> fw_profiles.h row: %s%s\n", fw,
-        fw & 0xffff0000u, p ? p->name : "NONE (the payload would refuse this firmware)",
+        fw & 0xffff0000u,
+        !p ? "NONE (the version could not be read: the payload stops)"
+           : p == &FW_GENERIC ? "none - the payload tries the generic recipe (4 buffers, type 12)" : p->name,
         p && !p->tested ? " (untested)" : "");
 
     {
@@ -462,8 +460,11 @@ int main(void) {
     /* 2. game check */
     out("[2] game check (the one payload's, before it writes anything):\n");
     const int gc = game_check(pid, base);
-    out("  -> %s\n", gc ? "PASS: this is the build the addresses are for" : "FAIL: the payload would stop here");
-    notify("fwprobe: game detected, game check %s.\nLoad your save into the world - about %d s left.", gc ? "PASS" : "FAIL", WATCH_S);
+    out("  -> %s\n", gc ? "PASS: this is the build the addresses are for"
+                        : "DIFFERS: the payload logs it and continues (each write is checked against its own original "
+                          "bytes; the code cave must be empty)");
+    notify("fwprobe: game detected, game check %s.\nLoad your save into the world - about %d s left.",
+           gc ? "PASS" : "differs", WATCH_S);
     {
         uint8_t st[16];
         uint64_t tgt = 0;
@@ -555,11 +556,14 @@ int main(void) {
     /* summary in the terms of fw_profiles.h */
     const int lazy_arm = v_arm == 0 || (v_arm >= base && v_arm < base + REG_VA_EBOOT_END);
     out("SUMMARY\n");
-    out("  firmware row: %s\n", p ? p->name : "none");
-    out("  game check: %s\n", gc ? "PASS" : "FAIL");
+    out("  firmware row: %s\n", !p ? "none (version unreadable)" : p == &FW_GENERIC ? "none (untested: generic recipe)"
+                                                                                    : p->name);
+    out("  game check: %s\n", gc ? "PASS" : "differs (logged; the payload continues)");
     out("  upscaler: %s\n", up_fallback && !up_other ? "the fallback (where frame generation reads motion vectors): OK"
                              : up_other && !up_fallback
-                                 ? "NOT the fallback (PSSR?): frame generation's motion vectors and world wait need it"
+                                 ? "NOT the fallback (PSSR is live): create /data/ps5-lsfg/patch-pssr-off - the payload "
+                                   "then switches PSSR off at launch, and frame generation reads the fallback's motion "
+                                   "vectors"
                              : up_other ? "switched between the fallback and another one"
                                         : "never set during the watch (stay in the game longer next time)");
     if (!lazy_arm)
@@ -612,7 +616,7 @@ int main(void) {
         out("ROW for native/m2r/fw_profiles.h (FW_PROFILES[]):\n");
         out("    {%#010xu, \"%x.%02x\", 0, %s%#lx%s, 4, 12, 0}, /* fwprobe: game check %s; allocator slot %s */\n",
             m, m >> 24, (m >> 16) & 0xff, stable ? "UINT64_C(" : "", stable ? (unsigned long)seen : 0UL,
-            stable ? ")" : "", gc ? "PASS" : "FAIL",
+            stable ? ")" : "", gc ? "PASS" : "differs",
             !seen ? "never resolved (fallback 0)"
                   : stable ? "resolved to the same address as the last run (fallback set)"
                            : have_prev ? "resolved to a DIFFERENT address than the last run: not stable, fallback 0"
@@ -622,7 +626,7 @@ int main(void) {
     }
     out("results: %s (and %s)\nfwprobe: done\n", g_run_path, LOG_PATH);
     notify("fwprobe: done.\nfirmware %s, game check %s, upscaler %s, allocator slot %s.\nSaved %s",
-           p ? p->name : "UNKNOWN", gc ? "PASS" : "FAIL",
+           !p ? "UNREADABLE" : p == &FW_GENERIC ? "untested" : p->name, gc ? "PASS" : "differs",
            up_fallback && !up_other ? "fallback (OK)" : up_other ? "NOT fallback" : "not seen",
            !lazy_arm ? "linked at start" : (last && !(last >= base && last < base + REG_VA_EBOOT_END)) ? "linked later"
                                                                                                     : "never linked",

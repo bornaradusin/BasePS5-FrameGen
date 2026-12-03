@@ -1,0 +1,72 @@
+{
+  "upstream_tag": "v0.7",
+  "upstream_commit": "13e2a7faa444cabef6ad0848c4007f4278076a01",
+  "scope": "All ten approved upstream updates, adapted for BasePS5-FrameGen",
+  "auto_elf_sha256": "d8812b7b2bc2edf9d9f471c193c66aa1c47eb37ffbeebcbb39ac3520c36272d3",
+  "manual_elf_sha256": "c1cffeedb57e3916fcadd7abc01c96dfb81bab0896de00d71dab087028ee9af6",
+  "module_sha256": "8f68f0c2e76bfefc8352740cbd74175bf1578088f9d872f8fa3a210b1e3405ef",
+  "compiled_features": {
+    "LSFG": true,
+    "MOTION": true,
+    "FSR3": true,
+    "HYBRID": true,
+    "SDR_character_guard": true,
+    "RCAS_and_colour": true,
+    "background_switch_cache": true
+  },
+  "defaults": {
+    "sdr_generator": "LSFG unless saved otherwise",
+    "guard": "OFF unless saved on",
+    "sharpness_and_colour": "OFF unless saved on",
+    "visual_resolution": 60,
+    "visual_draw_distance": "STOCK unless saved otherwise",
+    "weather_fix": "ON unless saved off",
+    "pending_frame_limit_near_60hz": 1
+  },
+  "base_60_preset": {
+    "generator": "LSFG",
+    "mode": "30-to-60",
+    "resolution": 60,
+    "draw_distance": 80,
+    "guard": "OFF",
+    "sharpness": "OFF",
+    "colour": "OFF"
+  },
+  "resolution_adaptation": "MOTION/guard and FSR3 snapshot reads use textureSize, normalized texel coordinates and source-to-reference motion scaling. Fixed reference/history grids retained. Actual GPU descriptors/viewport behavior still requires console validation.",
+  "paths": {
+    "directory": "/data/ps5-lsfg/",
+    "visual_config": "visuals.cfg",
+    "presets": "preset-*.cfg (flat files)",
+    "preset_index": "presets.list",
+    "previous_loader_log": "fg-loader-prev.txt"
+  },
+  "checks": {
+    "visual-tests": "passed",
+    "launcher-tests": "passed",
+    "hook-tests": "passed",
+    "queue-tests": "passed",
+    "pacing-tests": "passed",
+    "game-timing-tests": "passed",
+    "launcher-policy-tests": "passed",
+    "weather-code-compile": "passed",
+    "weather-code-tests": "passed",
+    "quiet_files-compile": "passed",
+    "quiet_files-tests": "passed",
+    "cleanup_files-compile": "passed",
+    "cleanup_files-tests": "passed",
+    "preview-tests": "passed",
+    "shader-hashes": "passed",
+    "embedded_spirv_validation": "31 passed",
+    "firmware_weather_queue_source_preserved": "passed",
+    "shell_python_syntax": "passed",
+    "required_imports": "Required AGC / video-output imports present: sceAgcCbNop, sceAgcCbReleaseMem, sceVideoOutSubmitFlip, sceVideoOutSetFlipRate",
+    "nested_elf_byte_identity": "passed",
+    "elf_layout_and_segment_bounds": "passed",
+    "compiled_source_staging_matches": "passed",
+    "legacy_guard_skip_absent": "passed"
+  },
+  "console_tested": false,
+  "new_generator_fps_gain_claimed": false,
+  "github_modified": false,
+  "not_imported": "Unrelated upstream dynamic code-cave relocation and arbitrary XML importer. Existing fixed cave layout/weather checks retained."
+}

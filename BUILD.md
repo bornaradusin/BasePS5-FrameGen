@@ -1,8 +1,5 @@
 # Building ps5-mvfg
 
-For this fork’s current single-folder recipe, use [docs/SETUP-AND-BUILD.md](docs/SETUP-AND-BUILD.md).
-The upstream reference instructions follow.
-
 This is research code for a jailbroken PS5. There is no one-command build: the payload links a PS5 Vulkan driver
 (included here) and is compiled with a PS5 payload SDK and LLVM toolchain that you must supply yourself. This file
 lists every piece, what is in the repo, and the build order.

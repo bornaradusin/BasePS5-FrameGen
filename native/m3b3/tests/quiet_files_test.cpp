@@ -23,6 +23,9 @@ int main() {
     save(FG_DATA_DIR "mvfg", "");
     save(FG_DATA_DIR "flow75", "");
     save(FG_DATA_DIR "fg-loader.txt", "loader");
+    save(FG_DATA_DIR "sensors.txt", "overlay readings");
+    save(FG_DATA_DIR "guard", "");
+    save(FG_DATA_DIR "auto.pid", "123 456");
     save(FG_DATA_DIR "lsfg-err.txt", "error");
     save(FG_DATA_DIR "lsfg-crash.txt", "crash");
     char data[32] = {};

@@ -1,0 +1,39 @@
+{
+  "scope": "Fix false skipped launches in the outer automatic launcher; existing inner payload reused unchanged",
+  "auto_elf_sha256": "0e9add05427ab2cc77a20c7377fe3021e7e76ea183c143720d8d8908388f66f6",
+  "manual_elf_sha256": "20a6b3ec8dfb31c2d51426a61056bf837c54d93fb872be976ab72c5975413c7a",
+  "embedded_module_sha256": "43198f374ffb7ef77c324805ccf0f5e5b9ca6f07622de662cbf581d3aa5e1316",
+  "previous_auto_sha256": "7ed3fb9850df36f99a31b2c2d7883b5689740f2a4fd7c76c1ac19aeaf1eef260",
+  "runtime_source_changed": [
+    "native/auto/ps5fg_auto.c"
+  ],
+  "behaviour": "Always attempts each game launch; legacy guard cleanup is best effort and cannot disable arming. Former one-launch crash skip removed.",
+  "exact_console_reason_for_uncleared_guard": "not confirmed from console logs",
+  "preserved": [
+    "entire embedded manual payload byte-for-byte",
+    "entire module byte-for-byte",
+    "one-frame queue",
+    "firmware 9.60 profile",
+    "visual controls",
+    "resolution and LOD defaults",
+    "LSFG default",
+    "hook reliability changes",
+    "single /data/ps5-lsfg directory",
+    "real loader errors",
+    "duplicate-launcher and armed-payload locks"
+  ],
+  "validation": {
+    "real_launcher_loop": "passed: normal/stale/undeletable guard, repeated sessions, missing load verdict, send retries, already armed payload and running-game wait",
+    "legacy_cleanup_and_menu_flags": "passed",
+    "nested_payload_identity": "passed",
+    "module_identity": "passed",
+    "elf_layout_and_segments": "passed",
+    "compiled_launcher_source_matches": "passed",
+    "old_skip_popup_absent_from_elf": "passed",
+    "runtime_source_change_scope": "passed",
+    "shell_python_syntax": "passed"
+  },
+  "console_tested": false,
+  "fps_gain_claimed": false,
+  "github_modified": false
+}

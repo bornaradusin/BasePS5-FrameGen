@@ -1,8 +1,8 @@
 # BasePS5-FrameGen
 
-**Current release: v0.5.0**
+**Current release: v0.6.0**
 
-Frame generation and in-game visual controls for a **jailbroken PS5**, based on [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg). Version 0.5.0 incorporates fixes from upstream **v0.8** alongside the features introduced in v0.4.0, adapted for this project's visual controls and single-folder setup.
+Frame generation and in-game visual controls for a **jailbroken PS5**, based on [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg). Version 0.6.0 incorporates the newer upstream development updates after **v0.8**, adapted for this project's visual controls and single-folder setup.
 
 [Download the release](https://github.com/bornaradusin/BasePS5-FrameGen/releases)
 
@@ -30,7 +30,7 @@ Frame generation and in-game visual controls for a **jailbroken PS5**, based on 
 | **`BasePS5-FrameGen.elf`** | Automatic launcher. Load once after jailbreaking; it handles later game launches. Requires the ELF loader listening on `127.0.0.1:9021`. |
 | **`BasePS5-FrameGen-Manual.elf`** | Manual payload. Send before each game launch. Stop the automatic launcher before using it. |
 
-When updating, replace any copy used by your payload manager or autoload setup too. Existing saved settings are preserved.
+When updating, replace any copy used by your payload manager or autoload setup too. Existing saved settings are preserved; an older weather ON setting migrates to DYNAMIC, while OFF stays OFF.
 
 **No PS Patch System or separate XML is required for the built-in controls.** Disable external patches that conflict with them. The **GPU memory −1 GiB patch is applied automatically on a base PS5**.
 
@@ -42,35 +42,37 @@ Use **Up/Down** to select, **Left/Right/Cross** to change a value and **Circle**
 
 | Page | Controls |
 | --- | --- |
-| **Main** | Preset, mode, generator, sharpness, colour/contrast, Tuning and Game patches. |
-| **Tuning** | HUD handling, scene changes, Character Guard, applicable LSFG settings and Save as preset. |
-| **Game patches** | Overlay, motion blur, skip-intro option and Visual settings. |
+| **Main** | Preset, mode, generator, sharpness, colour/contrast, Tuning, Upscaling and Game patches. |
+| **Upscaling** | GAME TAA, output resolution and live render resolution. |
+| **Tuning** | HUD handling, UI masks where applicable, scene changes, Character Guard, applicable LSFG settings and Save as preset. |
+| **Game patches** | Launch resolution, overlay, motion blur, skip-intro option, Visual settings and Auto-launch. |
 | **Game patches → Visual settings** | Internal resolution, vignette, depth of field, lens flare, draw distance and Weather fix. |
 | **Visual settings → Advanced patches** | PSSR, GPU memory and close-game fix. |
 
-Visual and game-patch changes apply after **fully closing and relaunching the game**. Ordinary settings changes do not require a PS5 reboot. Generation controls apply live where supported. First use of FSR3/HYBRID or picture processing can briefly pause while it initialises.
+Visual and game-patch changes apply after **fully closing and relaunching the game**. Ordinary settings changes do not require a PS5 reboot. Generation controls apply live where supported. First use of FSR3 or picture processing can briefly pause while it initialises.
 
 ## Frame-generation options
 
 | Generator | Description |
 | --- | --- |
 | **LSFG** | Lossless Scaling frame generation using image-based optical flow. The SDR default and the generator used for the earlier reported solid-60-FPS setup. |
-| **MOTION** | Uses the game's motion vectors and depth. Input sampling is adapted for different reported texture sizes; quality at reduced resolution still needs console testing. |
+| **MOTION** | Uses the game's motion vectors and depth. Inputs follow the actual render size, including live size changes. |
 | **FSR3** | Alternative frame generation using optical flow and available game motion/depth information. Select **Generator → FSR3**. This is **frame generation, not FSR resolution upscaling**. |
-| **HYBRID** | Combines FSR3 imagery with LSFG handling for HUD/menu areas. SDR only; HDR uses FSR3. Adds processing work. |
 
-**Character Guard** is optional for LSFG and MOTION in SDR and aims to reduce ghosting around the player. **RCAS sharpening** and **colour/contrast presets** are also available. These options are off by default. Picture processing uses approximately **96 MiB of buffers when initialised**, plus GPU time.
+**Character Guard** is optional for LSFG in SDR/HDR and MOTION in SDR. LSFG includes the new head/hair correction. **RCAS sharpening** and **colour/contrast presets** are also available. These options are off by default. Picture processing tries approximately **96 MiB of buffers**, with a **64 MiB fallback** if needed, plus GPU time.
+
+Old HYBRID selections and presets now select **FSR3**, following upstream’s removal of the separate HYBRID path. Exact UI masks protect supported generators.
 
 LSFG remains the SDR default unless another generator was saved. HDR can use MOTION automatically; an experimental LSFG HDR option is available under Tuning.
 
 | Mode | Output and requirements |
 | --- | --- |
-| **30→60** | Normal 30 FPS game mode with one generated frame per real frame, for 60 Hz output. |
-| **40→120** | Two generated frames per real frame. Requires a compatible 120 Hz display/output and the matching 40 FPS timing patch, applied at the next launch. |
+| **30→60** | Normal 30 FPS game mode with one generated frame per real frame, for 60 Hz output; also supported live on 120 Hz output by holding each shown frame for two refreshes. |
+| **40→120** | Two generated frames per real frame. Requires a compatible 120 Hz display/output and matching game timing, applied live. |
 | **60→120** | One generated frame per real frame. Requires compatible 120 Hz output and enough real-frame performance. |
 | **UNLOCKED / OFF** | Options for real frames without frame generation; the game-speed safeguards respect the game's timing. |
 
-120 FPS modes are included but have not been verified on the reported base-PS5/9.60 setup. Frame generation increases displayed frame count; it does not increase the game's simulation or input-sampling rate.
+120 FPS modes require compatible 120 Hz output and sufficient game performance. Frame generation increases displayed frame count; it does not increase the game's simulation or input-sampling rate.
 
 ## BASE 60 preset and visual settings
 
@@ -85,13 +87,17 @@ The **BASE 60** preset selects:
 | Character Guard | **Off** |
 | Sharpness and colour processing | **Off** |
 
-Internal resolution offers **Stock and 25–65% in 5% steps**. It scales the internal render target rather than the TV's resolution. Draw distance offers **Stock, 50, 60, 70, 75, 80, 90 and 100%**; lower values reduce distant detail and may increase pop-in.
+Internal resolution offers **Stock and 25–65% in 5% steps**, plus the named launch profiles below. It scales the internal render target rather than the TV's resolution. Draw distance offers **Stock, 50, 60, 70, 75, 80, 90 and 100%**; lower values reduce distant detail and may increase pop-in.
 
 Existing choices are preserved until changed. On a fresh configuration, resolution defaults to **60%** and draw distance to **Stock**; selecting **BASE 60** sets draw distance to **80%**. Vignette, depth of field, lens flare and motion blur have On/Off controls.
 
+The new launch profiles are **QUALITY 1440P**, **BALANCED 1260P**, **FAST 1188P** and **PERF 1116P**. The launch-profile row and percentage row share one saved resolution setting. Selecting BASE 60 restores the custom 60% choice. QUALITY/PERFORMANCE presets are also available, alongside BASE 60 and LIGHT.
+
+**Upscaling → GAME TAA** enables live lower render choices through the game’s own reset; this can cause a short hitch. AS LAUNCHED restores the launch size. **4K output requires a stock QUALITY 1440P launch**, then GAME TAA. Live upscaling starts OFF each launch; your launch resolution remains saved. It never requests a render size above the launch allocation.
+
 ## Weather fix and single-folder storage
 
-**Compact Weather fix v2 is On by default**, including older configurations missing its setting. It enables month-based season selection and **does not force immediate rain**. Its original-byte checks and rollback protection are retained.
+**DYNAMIC weather is the default**, using the new upstream HSgod fix. Older weather ON settings migrate to DYNAMIC; explicit OFF stays OFF. COMPACT keeps the earlier month-based fix available as an alternative. **Only one method runs at a time**, neither forces immediate rain, and changes apply at the next launch. Original-byte checks and rollback protection are retained.
 
 Everything stays in **`/data/ps5-lsfg/`**:
 
@@ -103,19 +109,20 @@ Everything stays in **`/data/ps5-lsfg/`**:
 
 No preset subfolder is created. Option switches are empty files. Verbose diagnostic/status output remains suppressed, and the previous false-start popup and deliberate one-launch skip remain removed.
 
-## New in v0.5.0
+## New in v0.6.0
 
-1. **Shader-compilation reliability:** dedicated compiler working memory and compilation on the larger worker stack address an identified startup-crash cause.
-2. **MOTION fast-pan fixes:** improved background reconstruction reduces duplicate character outlines and streaks around moving edges.
-3. **Compass rendering:** MOTION and FSR3 protect individual compass pixels in SDR while interpolating the scene behind them, reducing broken lettering and delayed rectangular patches.
-4. **Character Guard:** improved HUD protection, source-pixel checks and reuse of its calculations. Applies when the optional guard is enabled with LSFG or MOTION in SDR.
-5. **Cheaper sharpening and colour processing:** MOTION and FSR3 in SDR can build generated imagery from preprocessed real frames. LSFG, HYBRID and HDR retain their existing processing path.
+1. **Exact UI masks and moving UI:** uses the game’s UI layer to protect supported generators’ HUD, subtitles, menus and markers in SDR/HDR.
+2. **LSFG head fix and HDR guard:** improved head/hair outlines and lower-resolution guard sizing.
+3. **MOTION/FSR3 picture improvements:** updated sampling, background reconstruction and UI compositing.
+4. **FSR3 reliability:** optical-flow fallback for overwritten motion inputs, corrected history resets and invalid-vector handling.
+5. **Resolution controls:** named launch profiles, dynamic motion/depth sizing and live GAME TAA downscaling/output controls.
+6. **Frame pacing:** stricter refresh measurement, live frame-rate mode changes and 30→60 holding on 120 Hz output.
+7. **Memory handling:** better compiler-memory reuse and the smaller picture-processing fallback.
+8. **Startup/output handling:** registered-buffer SDR/HDR bookkeeping and runtime console-memory pool selection.
+9. **Auto-launch control:** OFF lets later game launches run without injection; send the automatic launcher again to re-enable it.
+10. **DYNAMIC weather by default**, with COMPACT and OFF available in the same row.
 
-The new MOTION sharpening path can look slightly softer during movement. The performance improvement applies when sharpening/colour processing is enabled in the supported modes; it is not a general LSFG FPS boost.
-
-The one-pending-frame threshold near 60 Hz, LSFG default, BASE 60 preset, weather fix, visual settings, automatic memory patch and launcher retry fix are retained. Existing settings remain in **`/data/ps5-lsfg/`**; allocation failures append to the existing error log.
-
-v0.4.0 features remain available: four generators, RCAS/colour controls, compact menu, flat custom presets, background settings handling, refresh measurement, startup waits and game-speed safeguards.
+The **one-pending-frame threshold near 60 Hz**, LSFG default, BASE 60 preset, visual settings, automatic memory patch and launcher retry fix are retained. FSR3 queue recovery is confined to measured ~60 Hz; 120 Hz keeps its existing admission threshold. Everything remains in **`/data/ps5-lsfg/`**, including flat presets and optional `uimask.cfg` / `uidesc.cfg` UI-layer cache files.
 
 FSR3 is not confirmed faster than LSFG on this setup. Compare generators using the same settings and location. New picture-processing options may increase GPU workload; performance gains are not guaranteed.
 
@@ -124,7 +131,7 @@ FSR3 is not confirmed faster than LSFG on this setup. Compare generators using t
 - [Swordpdf / ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) — original project and upstream improvements.
 - **Mihawk-99 / PS5 Vulkan and Mesa**, **lsfg-vk**, **Eden Emulator Project** — graphics driver and LSFG backend.
 - **arctco**, **AMD FidelityFX / GPUOpen** — upstream FSR3 integration and algorithms.
-- **hadobedo**, **bsk193**, **holdmysocks** — upstream performance, pacing/HUD and hook contributions.
+- **hadobedo**, **bsk193**, **holdmysocks**, **VibePorter**, **ljk1291** — upstream performance, pacing/HUD and hook contributions.
 - **idarius / ZiZc3**, **HSgod**, **Kuroosh** — weather, visual/resolution/LOD patches and original-byte references.
 - **Lilpez / LPZ Framegen**, **leomars32012-cyber**, **X1NONs / PrefBar**, **DejaVu Sans** — launcher ideas, patches, sensors and font.
 
