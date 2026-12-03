@@ -127,10 +127,11 @@ jobs:
             with zipfile.ZipFile(out/('BasePS5-FrameGen-'+suffix+'.zip'),'w',zipfile.ZIP_DEFLATED,compresslevel=9,strict_timestamps=False) as z:
               for n in [elf,'README.md','RELEASE-NOTES.md','LICENSE','AMD-NOTICE.md','SHA256SUMS.txt']:z.write(out/n,n)
           # Publish the readable matching source to main, preserving unrelated existing files.
-          for n in names:
+          commit_names=[n for n in names if not n.startswith('.github/workflows/')]
+          for n in commit_names:
             p=Path(n);p.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(s/n,p)
           Path('.release/v0.6.0-source.b64').unlink()
-          (root/'commit-files.txt').write_text('\n'.join(names)+'\n.release/v0.6.0-source.b64\n')
+          (root/'commit-files.txt').write_text('\n'.join(commit_names)+'\n.release/v0.6.0-source.b64\n')
           print((out/'SHA256SUMS.txt').read_text())
           PY
       - name: Commit matching source on main and publish release
