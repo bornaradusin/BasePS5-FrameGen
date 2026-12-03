@@ -124,14 +124,13 @@ jobs:
               p=s/n;data=p.read_bytes();i=tarfile.TarInfo('BasePS5-FrameGen/'+n);i.size=len(data);i.mode=p.stat().st_mode&0o777;i.mtime=0;t.addfile(i,io.BytesIO(data))
           (out/'SHA256SUMS.txt').write_text(''.join(sha(p)+'  '+p.name+'\n' for p in sorted(out.iterdir()) if p.is_file()))
           for suffix,elf in [('Auto','BasePS5-FrameGen.elf'),('Manual','BasePS5-FrameGen-Manual.elf')]:
-            with zipfile.ZipFile(out/('BasePS5-FrameGen-'+suffix+'.zip'),'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+            with zipfile.ZipFile(out/('BasePS5-FrameGen-'+suffix+'.zip'),'w',zipfile.ZIP_DEFLATED,compresslevel=9,strict_timestamps=False) as z:
               for n in [elf,'README.md','RELEASE-NOTES.md','LICENSE','AMD-NOTICE.md','SHA256SUMS.txt']:z.write(out/n,n)
           # Publish the readable matching source to main, preserving unrelated existing files.
           for n in names:
             p=Path(n);p.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(s/n,p)
           Path('.release/v0.6.0-source.b64').unlink()
-          Path('.github/workflows/release-v060.yml').unlink()
-          (root/'commit-files.txt').write_text('\n'.join(names)+'\n.release/v0.6.0-source.b64\n.github/workflows/release-v060.yml\n')
+          (root/'commit-files.txt').write_text('\n'.join(names)+'\n.release/v0.6.0-source.b64\n')
           print((out/'SHA256SUMS.txt').read_text())
           PY
       - name: Commit matching source on main and publish release
