@@ -80,11 +80,13 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import hashlib,io,json,shutil,struct,subprocess,tarfile,zipfile
+          import getpass,hashlib,io,json,shutil,struct,subprocess,tarfile,zipfile
           root=Path('release-work');s=root/'BasePS5-FrameGen';out=root/'dist';out.mkdir()
           sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
           for n in ['BasePS5-FrameGen.elf','BasePS5-FrameGen-Manual.elf']:shutil.copy2(s/'dist'/n,out/n)
-          module=Path('/tmp/g6mod/lsfg/mod-native.elf')
+          raw_module=Path('/tmp/g6mod/lsfg/mod-native.elf')
+          module=root/'embedded-module.elf'
+          subprocess.run(['python3',str(s/'native/one/scrub.py'),str(raw_module),str(module),getpass.getuser()],check=True)
           subprocess.run(['python3',str(s/'native/m3b3/tests/check_required_imports.py'),str(module)],check=True)
           def embedded(p,start,end):
             b=p.read_bytes();sym={}
