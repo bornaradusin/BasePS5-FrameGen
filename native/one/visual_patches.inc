@@ -52,15 +52,19 @@ static void one_patch_visuals(pid_t pid, uintptr_t base, const struct vs_config 
         else snprintf(name, sizeof(name), "draw distance STOCK");
         vp_report(name, vp_apply_group(&process, vp_process_read, vp_process_write, vp_draw_distance, targets, 1));
     } else out("visuals: draw distance SKIPPED: surrounding instructions differ\n");
-    /* Preflight and verify all three writes as one transaction, including
-     * the code stub, so the hook is never installed over unknown padding. */
-    for (size_t i = 0; i < 3; ++i)
-        targets[i] = cfg->weather_fix == 1 ? vp_weather[i].disabled : vp_weather[i].orig;
-    vp_report(cfg->weather_fix == 1 ? "weather fix ON" : "weather fix OFF",
-        vp_apply_group(&process, vp_process_read, vp_process_write, vp_weather, targets, 3));
-    targets[0] = cfg->weather_fix == 2 ? vp_dynamic_weather[0].disabled : vp_dynamic_weather[0].orig;
-    vp_report(cfg->weather_fix == 2 ? "dynamic weather ON" : "dynamic weather OFF",
-        vp_apply_group(&process, vp_process_read, vp_process_write, vp_dynamic_weather, targets, 1));
+    /* Restore the other weather method first, then switch all three selected sites atomically.
+     * A mismatch/failed rollback must never leave both methods enabled. */
+    const struct vp_site *inactive = cfg->weather_fix == 1 ? vp_dynamic_weather : vp_weather;
+    const struct vp_site *active = cfg->weather_fix == 1 ? vp_weather : vp_dynamic_weather;
+    for (size_t i = 0; i < 3; ++i) targets[i] = inactive[i].orig;
+    const enum vp_result restored = vp_apply_group(&process, vp_process_read, vp_process_write, inactive, targets, 3);
+    vp_report("inactive weather method OFF", restored);
+    if (restored == VP_UNCHANGED || restored == VP_APPLIED) {
+        for (size_t i = 0; i < 3; ++i)
+            targets[i] = cfg->weather_fix ? active[i].disabled : active[i].orig;
+        vp_report(cfg->weather_fix == 1 ? "COMPACT weather ON" : cfg->weather_fix == 2 ? "DYNAMIC weather ON" : "weather OFF",
+            vp_apply_group(&process, vp_process_read, vp_process_write, active, targets, 3));
+    } else out("visuals: weather switch SKIPPED: inactive method could not be restored\n");
     const struct { const char *name; const struct vp_site *sites; size_t count; int enabled; } groups[] = {
         {"vignette", vp_vignette, sizeof(vp_vignette) / sizeof(vp_vignette[0]), cfg->vignette},
         {"depth of field", vp_dof, sizeof(vp_dof) / sizeof(vp_dof[0]), cfg->depth_of_field},

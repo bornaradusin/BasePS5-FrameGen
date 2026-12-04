@@ -32,7 +32,7 @@ static void resolution_fixture(Memory &m) {
     put(m,vp_resolution[1].rva-32,vp_pssr_context,64);
 }
 static void match(Memory &m,const vp_site &s,const uint8_t *expected) {
-    uint8_t b[32];assert(read_mem(&m,s.rva,b,s.len)==0 && !memcmp(b,expected,s.len));
+    uint8_t b[64];assert(read_mem(&m,s.rva,b,s.len)==0 && !memcmp(b,expected,s.len));
 }
 static void effects(const vp_site *sites,size_t n) {
     Memory m;const uint8_t *target[3]={};
@@ -98,7 +98,7 @@ int main() {
     c={60,1,1,1,1,80,2};assert(vs_save(&c)==0);
     vs_config weather; assert(vs_load(&weather)==1 && weather.weather_fix==2);
     c.weather_fix=3;assert(vs_save(&c)==-1);
-    effects(vp_dynamic_weather,1);
+    effects(vp_dynamic_weather,3);
     Memory m;resolution_fixture(m);auto original=m.bytes;uint8_t taa[21],pssr[11];vp_resolution_bytes(60,taa,pssr);
     const uint8_t *target[]={taa,pssr};
     m.fail_write=2;

@@ -52,12 +52,15 @@ static int32_t sceVideoOutWaitVblank(int32_t h) {
 }
 ''' + function('fit_slope') + '\n' + function('fit_vblank') + r'''
 static uint64_t g_last_flip_tsc = 0, g_loop_start_tsc = 0, g_period_ticks = 33333334;
-static uint64_t g_limit_wait_ns = 0, g_limited = 0;
+static uint64_t g_limit_wait_ns = 0, g_limited = 0, g_flip_seq = 0;
+static bool g_al_on=false;
+static uint32_t al_read_label(){return 0;}
+static void antilag_on_flip_entry(uint64_t,uint64_t,uint32_t,uint64_t){}
 static void usleep(unsigned us) { now_ticks += uint64_t(us) * 1000; }
 static void limit_frame() {
 ''' + limiter + r'''
 }
-static uint64_t g_flip_seq = 0, g_late_blocks = 0;
+static uint64_t g_late_blocks = 0;
 enum { SLOT_READY = 1, SLOT_MISSED = 3, SLOT_CALLED = 2 };
 struct Job { uint64_t seq; };
 struct Slot { volatile int state; };

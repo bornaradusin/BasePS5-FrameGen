@@ -35,6 +35,7 @@ static int protections=0,fail_protect=0;
 static int mprotect(void *,size_t,int){return ++protections==fail_protect?-1:0;}
 static uint64_t tsc(){return ++ticks;}
 #define TSC_NS(a,b) ((b)-(a))
+#define NS_TO_TSC(n) (n)
 static void original(uint64_t self){
  memcpy((void *)(self+0x90),&boot_scale,4);memcpy((void *)(self+0x94),&boot_post,4);
 }
@@ -71,8 +72,15 @@ int main(){
  flags.clear();sw_set(UL_FLAG_TAA,true);sw_set(UL_FLAG_720,true);slot10=uintptr_t(&ul_slot10_hook);
  g_ul_ready=g_ul_on=true;g_ul_stuck=false;g_ul_removing=g_ul_req_open=false;
  g_ul_mode=g_ul_applied=UL_720;g_ul_tries=0;sw_set(UL_FLAG_TAA,false);
- for(int i=0;i<5;++i){ul_poll();pending_reset=0;}
- assert(g_ul_stuck&&g_ul_on&&g_ul_tries==UL_MAX_TRIES+1&&slot10==uintptr_t(&ul_slot10_hook));
+ for(int i=0;i<UL_MAX_TRIES+UL_SLOW_TRIES+2;++i){ticks+=UL_SLOW_NS+1;ul_poll();pending_reset=0;}
+ assert(g_ul_stuck&&g_ul_on&&g_ul_tries==UL_MAX_TRIES+UL_SLOW_TRIES+1&&slot10==uintptr_t(&ul_slot10_hook));
+ // A later game reset recovers OFF even after retries were exhausted.
+ in_reset=1;ul_slot10_hook(uintptr_t(object));in_reset=0;ul_poll();
+ assert(!g_ul_on&&!g_ul_stuck&&slot10==uintptr_t(&original));
+ // Canonicalise 4K's implicit 1080p render so it does not request redundant resets.
+ flags.clear();g_ul_out_ok=true;sw_set(UL_FLAG_OUT4K,true);
+ assert(ul_switch_mode()==(UL_OUT4K|UL_1080));
+ assert(g_ul_resets_done>0);
  puts("Production live upscaler: nine launch sizes, reset-only size changes, native restoration, foreign pointer/protection refusal and bounded failed reset: PASS.");
 }
 '''

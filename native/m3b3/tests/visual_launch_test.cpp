@@ -74,9 +74,18 @@ int main() {
  fixture();cfg={0,1,1,1,1,0,1};one_patch_visuals(1,base_address,&cfg);
  cfg.weather_fix=2;one_patch_visuals(1,base_address,&cfg);
  for(auto s:vp_weather)match(s,s.orig);
- match(vp_dynamic_weather[0],vp_dynamic_weather[0].disabled);
+ for(auto site:vp_dynamic_weather)match(site,site.disabled);
  cfg.weather_fix=0;one_patch_visuals(1,base_address,&cfg);
- match(vp_dynamic_weather[0],vp_dynamic_weather[0].orig);
+ for(auto site:vp_dynamic_weather)match(site,site.orig);
+ // Refuse the entire expanded DYNAMIC transaction on an unknown new cycle site.
+ fixture();cfg.weather_fix=2;memory[vp_dynamic_weather[2].rva]^=1;original=memory;
+ one_patch_visuals(1,base_address,&cfg);assert(memory==original&&!writes);
+ // Failed/partial writes to each DYNAMIC site restore the whole prior state.
+ for(int fail=1;fail<=3;++fail){fixture();cfg.weather_fix=2;original=memory;fail_write=fail;
+  one_patch_visuals(1,base_address,&cfg);assert(memory==original&&log_text.find("original bytes restored")!=std::string::npos);}
+ // An unknown inactive COMPACT hook prevents enabling DYNAMIC.
+ fixture();cfg.weather_fix=2;memory[vp_weather[0].rva]=0xcc;original=memory;
+ one_patch_visuals(1,base_address,&cfg);assert(memory==original&&!writes);
  // Every new named launch profile uses the same guarded two-site transaction.
  for(int res=101;res<=104;++res){fixture();cfg={res,1,1,1,1,0,0};one_patch_visuals(1,base_address,&cfg);
   vp_resolution_bytes(res,taa,pssr);match(vp_resolution[0],taa);match(vp_resolution[1],pssr);

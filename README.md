@@ -1,8 +1,8 @@
 # BasePS5-FrameGen
 
-**Current release: v0.6.0**
+**Current release: v0.7.0**
 
-Frame generation and in-game visual controls for a **jailbroken PS5**, based on [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg). Version 0.6.0 incorporates the newer upstream development updates after **v0.8**, adapted for this project's visual controls and single-folder setup.
+Frame generation and in-game visual controls for a **jailbroken PS5**, based on [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg). Version 0.7.0 adds selected upstream improvements for input pacing, weather, LSFG startup, the menu and live resolution switching, adapted for this project's visual controls and single-folder setup.
 
 [Download the release](https://github.com/bornaradusin/BasePS5-FrameGen/releases)
 
@@ -44,12 +44,14 @@ Use **Up/Down** to select, **Left/Right/Cross** to change a value and **Circle**
 | --- | --- |
 | **Main** | Preset, mode, generator, sharpness, colour/contrast, Tuning, Upscaling and Game patches. |
 | **Upscaling** | GAME TAA, output resolution and live render resolution. |
-| **Tuning** | HUD handling, UI masks where applicable, scene changes, Character Guard, applicable LSFG settings and Save as preset. |
+| **Tuning** | Anti-Lag, HUD handling, UI masks where applicable, scene changes, Character Guard, applicable LSFG settings and Save as preset. |
 | **Game patches** | Launch resolution, overlay, motion blur, skip-intro option, Visual settings and Auto-launch. |
 | **Game patches → Visual settings** | Internal resolution, vignette, depth of field, lens flare, draw distance and Weather fix. |
 | **Visual settings → Advanced patches** | PSSR, GPU memory and close-game fix. |
 
 Visual and game-patch changes apply after **fully closing and relaunching the game**. Ordinary settings changes do not require a PS5 reboot. Generation controls apply live where supported. First use of FSR3 or picture processing can briefly pause while it initialises.
+
+**Tuning → Anti-Lag** offers optional controller-input pacing. It starts **OFF** unless you saved ON, applies live without restarting the game or PS5, and is included in custom presets. It pauses while the frame-generation menu is open or generation is stopped. It retains our existing one-pending-frame threshold near 60 Hz.
 
 ## Frame-generation options
 
@@ -86,6 +88,7 @@ The **BASE 60** preset selects:
 | Draw distance | **80%** |
 | Character Guard | **Off** |
 | Sharpness and colour processing | **Off** |
+| Anti-Lag | **Off** |
 
 Internal resolution offers **Stock and 25–65% in 5% steps**, plus the named launch profiles below. It scales the internal render target rather than the TV's resolution. Draw distance offers **Stock, 50, 60, 70, 75, 80, 90 and 100%**; lower values reduce distant detail and may increase pop-in.
 
@@ -93,11 +96,11 @@ Existing choices are preserved until changed. On a fresh configuration, resoluti
 
 The new launch profiles are **QUALITY 1440P**, **BALANCED 1260P**, **FAST 1188P** and **PERF 1116P**. The launch-profile row and percentage row share one saved resolution setting. Selecting BASE 60 restores the custom 60% choice. QUALITY/PERFORMANCE presets are also available, alongside BASE 60 and LIGHT.
 
-**Upscaling → GAME TAA** enables live lower render choices through the game’s own reset; this can cause a short hitch. AS LAUNCHED restores the launch size. **4K output requires a stock QUALITY 1440P launch**, then GAME TAA. Live upscaling starts OFF each launch; your launch resolution remains saved. It never requests a render size above the launch allocation.
+**Upscaling → GAME TAA** enables live lower render choices through the game’s own reset; this can cause a short hitch. AS LAUNCHED restores the launch size. **4K output requires a stock QUALITY 1440P launch**, then GAME TAA. Live upscaling starts OFF each launch; your launch resolution remains saved. It never requests a render size above the launch allocation. The menu shows the actual render/output dimensions and keeps your selection while a change is pending. It stays open through the game reset, retries unsuccessful changes within a bounded period, and can complete OFF recovery after a later game reset. HUD masks rediscover the UI layer after a live resolution reset.
 
 ## Weather fix and single-folder storage
 
-**DYNAMIC weather is the default**, using the new upstream HSgod fix. Older weather ON settings migrate to DYNAMIC; explicit OFF stays OFF. COMPACT keeps the earlier month-based fix available as an alternative. **Only one method runs at a time**, neither forces immediate rain, and changes apply at the next launch. Original-byte checks and rollback protection are retained.
+**DYNAMIC weather is the default**, using HSgod’s forecast bypass plus the expanded **181-cycle selection**. The weather can select from the full cycle table instead of the region’s sunny list. Older weather ON settings migrate to DYNAMIC; explicit OFF stays OFF. COMPACT keeps the earlier month-based fix available as an alternative. **Only one method runs at a time**, neither forces immediate rain, and changes apply at the next launch. Original-byte checks and rollback protection are retained.
 
 Everything stays in **`/data/ps5-lsfg/`**:
 
@@ -109,18 +112,14 @@ Everything stays in **`/data/ps5-lsfg/`**:
 
 No preset subfolder is created. Option switches are empty files. Verbose diagnostic/status output remains suppressed, and the previous false-start popup and deliberate one-launch skip remain removed.
 
-## New in v0.6.0
+## New in v0.7.0
 
-1. **Exact UI masks and moving UI:** uses the game’s UI layer to protect supported generators’ HUD, subtitles, menus and markers in SDR/HDR.
-2. **LSFG head fix and HDR guard:** improved head/hair outlines and lower-resolution guard sizing.
-3. **MOTION/FSR3 picture improvements:** updated sampling, background reconstruction and UI compositing.
-4. **FSR3 reliability:** optical-flow fallback for overwritten motion inputs, corrected history resets and invalid-vector handling.
-5. **Resolution controls:** named launch profiles, dynamic motion/depth sizing and live GAME TAA downscaling/output controls.
-6. **Frame pacing:** stricter refresh measurement, live frame-rate mode changes and 30→60 holding on 120 Hz output.
-7. **Memory handling:** better compiler-memory reuse and the smaller picture-processing fallback.
-8. **Startup/output handling:** registered-buffer SDR/HDR bookkeeping and runtime console-memory pool selection.
-9. **Auto-launch control:** OFF lets later game launches run without injection; send the automatic launcher again to re-enable it.
-10. **DYNAMIC weather by default**, with COMPACT and OFF available in the same row.
+1. **Optional Anti-Lag:** live ON/OFF controller-input pacing under Tuning, saved with settings and custom presets. OFF by default.
+2. **Expanded DYNAMIC weather:** all 181 weather cycles, with original-byte checks, rollback and mutually exclusive DYNAMIC / COMPACT / OFF choices.
+3. **LSFG startup memory:** LSFG shader compilation uses the dedicated compiler arena, retaining our existing larger-block reuse.
+4. **Menu input:** avoids duplicate button presses during uneven frame pacing.
+5. **Live resolution switching:** preserves menu selections, displays actual dimensions, keeps the menu open through resets and improves bounded retry/OFF recovery.
+6. **HUD mask recovery:** searches for the game’s UI layer again after a live resolution reset and suspends mask reads until it is found.
 
 The **one-pending-frame threshold near 60 Hz**, LSFG default, BASE 60 preset, visual settings, automatic memory patch and launcher retry fix are retained. FSR3 queue recovery is confined to measured ~60 Hz; 120 Hz keeps its existing admission threshold. Everything remains in **`/data/ps5-lsfg/`**, including flat presets and optional `uimask.cfg` / `uidesc.cfg` UI-layer cache files.
 
@@ -130,8 +129,9 @@ FSR3 is not confirmed faster than LSFG on this setup. Compare generators using t
 
 - [Swordpdf / ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg) — original project and upstream improvements.
 - **Mihawk-99 / PS5 Vulkan and Mesa**, **lsfg-vk**, **Eden Emulator Project** — graphics driver and LSFG backend.
-- **arctco**, **AMD FidelityFX / GPUOpen** — upstream FSR3 integration and algorithms.
+- **arctco**, **AMD FidelityFX / GPUOpen** — upstream FSR3 integration, Anti-Lag input pacing and algorithms.
 - **hadobedo**, **bsk193**, **holdmysocks**, **VibePorter**, **ljk1291** — upstream performance, pacing/HUD and hook contributions.
+- **emoose** — UI-layer rediscovery after live resolution changes and upstream payload improvements.
 - **idarius / ZiZc3**, **HSgod**, **Kuroosh** — weather, visual/resolution/LOD patches and original-byte references.
 - **Lilpez / LPZ Framegen**, **leomars32012-cyber**, **X1NONs / PrefBar**, **DejaVu Sans** — launcher ideas, patches, sensors and font.
 

@@ -219,6 +219,7 @@ static const mp_key MP_KEYS[] = {
     {"depth_of_field", IT_DOF, {"on", "off"}},
     {"lens_flare", IT_FLARE, {"on", "off"}},
     {"weather_fix", IT_WEATHER, {"on", "off", "dynamic"}},
+    {"antilag", IT_ANTILAG, {"off", "on", nullptr, nullptr, nullptr}},
 };
 #define MP_NKEYS ((int)(sizeof(MP_KEYS) / sizeof(MP_KEYS[0])))
 
@@ -264,6 +265,7 @@ static void mp_stock(mp_preset &p)
     p.v[IT_MODE] = MODE_30_60, p.v[IT_GEN] = GEN_LSFG, p.v[IT_RCAS] = 0, p.v[IT_COLOR] = 0, p.v[IT_BLUR] = BLUR_ON;
     p.v[IT_HUD] = HUD_DETECT, p.v[IT_SCENE] = SCENE_REAL, p.v[IT_GUARD] = GUARD_OFF, p.v[IT_FLOW] = 0;
     p.v[IT_UIMASK] = UIM_ON;
+    p.v[IT_ANTILAG] = 0;
 }
 static int mp_val(const mp_preset &p, int id)
 {
@@ -355,6 +357,13 @@ static const char *mp_make_help(int shown, bool stock)
 static int menu_out_now(void); /* the output the game runs at (below) */
 static bool menu_out_live(void); /* the Output row can switch (below) */
 static int menu_render_top(void); /* the Render resolution row (below) */
+static int menu_render_launch_top(void);
+/* the Upscaling page's picks, as picked (2026-12-03: the rows' values are only what is shown - the Render row's place
+ * moves with the Output, and greyed rows show what runs). Written to the switches by the worker (menu_write_switches),
+ * never read back from them while the game runs: a press is never lost to a switch read in between. */
+static int g_render_size = 0;       /* the Render resolution picked: MD_RENDER_VALS' index (0 1440P, 1 1080P, 2 720P) */
+static int g_render_top_shown = -1; /* the Render row's first value (MD_RENDER_VALS) when its row was last built */
+static int g_out_pick = OUT_1440;   /* the Output picked (OUT_1440 / OUT_4K) */
 /* the Upscaler row: OFF / GAME TAA from /data/ps5-lsfg/upscaler-taa (upscale_live.inc puts its slot-10 hook in or
  * out); PSSR, when the game runs it (mvview.inc hooked its apply), is shown only */
 static int menu_upscaler_now(void)
@@ -374,6 +383,104 @@ static bool menu_upscaler_stuck(void)
     return false;
 #endif
 }
+/* the live upscaler can go in this session (upscale_live.inc checked it at bring-up) */
+static bool menu_ul_ready(void)
+{
+#if G6_MVVIEW
+    return __atomic_load_n(&g_ul_ready, __ATOMIC_ACQUIRE);
+#else
+    return false;
+#endif
+}
+/* 0 nothing waits, 1 a change waits for the game's reset (switching), 2 the resets did not take it (upscale_live.inc) */
+static int menu_ups_state(void)
+{
+#if G6_MVVIEW
+    return ul_menu_state();
+#else
+    return 0;
+#endif
+}
+/* the Upscaler row can change nothing in this session: the game's upscaler is not hooked (yet), or the game launched
+ * at another render (Launch resolution): no Render row, no 4K output. Never while GAME TAA is picked (OFF stays a pick) */
+static bool menu_upscaler_greyed(void)
+{
+#if G6_MVVIEW
+    if (g_mv_pssr || g_ival[IT_UPSCALER] == UPS_TAA)
+        return false;
+    if (!menu_ul_ready())
+        return true;
+    return menu_render_launch_top() < 0 && !menu_out_live();
+#else
+    return true;
+#endif
+}
+/* the sizes the game's upscaler runs at this moment: render w, h (+0x44, +0x48) and its output, the post chain w, h
+ * (+0x4c, +0x50) - the fallback upscaler's, read as data; false: not known (PSSR runs, or not sized yet) */
+static bool menu_ups_sizes(uint32_t sz[4])
+{
+#if G6_MVVIEW
+    if (g_mv_pssr || !mv_plausible(MV_OBJ_FALLBACK))
+        return false;
+    for (int i = 0; i < 4; i++)
+    {
+        sz[i] = *(const volatile uint32_t *)(uintptr_t)(MV_OBJ_FALLBACK + 0x44ull + 4ull * (uint64_t)i);
+        if (sz[i] < 180u || sz[i] > 7680u)
+            return false;
+    }
+    return true;
+#else
+    (void)sz;
+    return false;
+#endif
+}
+/* the sizes as one number: the worker draws the page again when it changes */
+static uint32_t menu_ups_sizes_key(void)
+{
+    uint32_t sz[4];
+    if (!menu_ups_sizes(sz))
+        return 0;
+    return ((sz[0] * 8191u + sz[1]) * 8191u + sz[2]) * 8191u + sz[3];
+}
+/* the Upscaling rows' help with what runs now ("Now: 1920x1080 -> 2560x1440"), so a change that did not apply
+ * shows: [the Upscaler row, the Render row][two of each: the menu thread may be drawing the other one] */
+static char g_ups_help[2][2][200];
+static int g_ups_help_i = 0;
+static void menu_ups_helps(int ups, bool greyed, const char **ups_help, const char **render_help)
+{
+    *ups_help = *render_help = nullptr;
+    if (ups == UPS_PSSR)
+        return; /* the static help: PSSR is shown only */
+    uint32_t sz[4];
+    const bool known = menu_ups_sizes(sz);
+    const int st = menu_ups_state();
+    char now[96] = "";
+    if (known && sz[0] == sz[2] && sz[1] == sz[3])
+        snprintf(now, sizeof(now), "Now: %ux%u, no upscaling.%s", sz[0], sz[1], st == 1 ? " Switching..." : "");
+    else if (known)
+        snprintf(now, sizeof(now), "Now: %ux%u → %ux%u.%s", sz[0], sz[1], sz[2], sz[3],
+                 st == 1 ? " Switching..." : "");
+    const char *l1;
+    if (greyed)
+        l1 = menu_ul_ready() ? "Needs Launch resolution QUALITY 1440P (Game patches)."
+                             : "Not available yet: the game’s upscaler is not hooked.";
+    else if (st == 2)
+        l1 = ups == UPS_TAA ? "Applies at the game’s next reset, or a restart."
+                            : "OFF applies at the game’s next reset, or a restart.";
+    else
+        l1 = ups == UPS_TAA ? "The game’s own TAA upscales from the render below."
+                            : "The game’s upscaler as shipped, nothing changed in it.";
+    const char *l2 = known ? now : ups == UPS_TAA ? "OFF: native at once." : "Every launch starts here (native 1440p).";
+    g_ups_help_i ^= 1;
+    char *u = g_ups_help[0][g_ups_help_i], *r = g_ups_help[1][g_ups_help_i];
+    snprintf(u, sizeof(g_ups_help[0][0]), "%s\n%s", l1, l2);
+    *ups_help = u;
+    if (known)
+    {
+        snprintf(r, sizeof(g_ups_help[0][0]), "Below the output: more fps, a softer picture.\n%s", now);
+        *render_help = r;
+    }
+}
 static void menu_refresh(void)
 {
     mp_builtins();
@@ -390,6 +497,13 @@ static void menu_refresh(void)
     const bool is_stock = shown < 0 && mp_matches(stock);
     g_ival[IT_PRESET] = shown >= 0 ? shown : n;
     g_ival[IT_UPSCALER] = menu_upscaler_now(); /* PSSR: shows what runs */
+    /* the Upscaling rows show the picks while they can change; greyed, what runs (the Output) or the launch render */
+    const int out_now = menu_out_now();
+    const bool taa = g_ival[IT_UPSCALER] == UPS_TAA, out_off = !taa || !menu_out_live();
+    g_ival[IT_OUTPUT] = !out_off ? g_out_pick : out_now == OUT_4K ? OUT_4K : OUT_1440;
+    const int top = menu_render_top();
+    g_render_top_shown = top;
+    g_ival[IT_RENDER] = taa && top >= 0 && g_render_size > top ? g_render_size - top : 0; /* OFF: as launched */
     md_state s = {};
     for (int id = 0; id < IT_COUNT; id++)
         s.v[id] = g_ival[id];
@@ -400,11 +514,17 @@ static void menu_refresh(void)
     s.preset_names[n < MD_MAX_VALS - 1 ? n : MD_MAX_VALS - 1] = is_stock ? "STOCK" : "CUSTOM";
     s.preset_help = mp_make_help(shown, is_stock);
     s.save_help = g_mp_save_help;
-    s.out_now = menu_out_now();
-    s.render_top = menu_render_top();
-    s.render_off = g_ival[IT_UPSCALER] != UPS_TAA;
-    s.out_off = g_ival[IT_UPSCALER] != UPS_TAA || !menu_out_live();
+    s.out_now = out_now;
+    s.render_top = top;
+    s.render_off = !taa;
+    s.out_off = out_off;
     s.ups_stuck = menu_upscaler_stuck();
+    s.ups_greyed = menu_upscaler_greyed();
+    menu_ups_helps(g_ival[IT_UPSCALER], s.ups_greyed, &s.ups_help, &s.render_help);
+    s.out_off_help = !out_off                                 ? nullptr
+                     : g_ival[IT_UPSCALER] == UPS_PSSR        ? MD_OUT_PSSR_HELP
+                     : menu_ul_ready() && !menu_out_live() ? MD_OUT_NOLIVE_HELP
+                                                              : MD_OUT_OFF_HELP;
     md_build_pages(s);
     g_menu_change++;
 }
@@ -630,37 +750,38 @@ static bool menu_out_live(void)
 }
 
 /* ---- the Render resolution row (upscale_live.inc): from the render the game launched with down, only when the
- * slot-10 hook can go in (the fallback upscaler); greyed while the Upscaler is OFF (the switches are kept for GAME
- * TAA). Its value is the place in the row; the switches say the size. ---- */
-static int menu_render_top(void)
+ * slot-10 hook can go in (the fallback upscaler); greyed while the Upscaler is OFF (the pick is kept for GAME TAA).
+ * Its value is the place in the row (the row starts at 1080P at 4K output); g_render_size is the size picked. ---- */
+/* the launch render's place in MD_RENDER_VALS (0 1440P, 1 1080P); -1: no Render row (another launch render, or no
+ * live upscaler) */
+static int menu_render_launch_top(void)
 {
 #if G6_MVVIEW
     if (!__atomic_load_n(&g_ul_ready, __ATOMIC_ACQUIRE))
         return -1;
-    const int top = g_ul_boot_rh > 1080u ? 0 : g_ul_boot_rh > 720u ? 1 : 2; /* another launch render: no row */
-    /* at 4K output the render starts at 1080P (upscale_live.inc: 1440 into 4K is not offered) */
-    return top == 0 && g_ival[IT_UPSCALER] == UPS_TAA && g_ival[IT_OUTPUT] == OUT_4K ? 1 : top;
+    return g_ul_boot_rh > 1080u ? 0 : g_ul_boot_rh > 720u ? 1 : 2; /* keep custom launch sizes */
 #else
     return -1;
 #endif
 }
-static int g_render_top_read = 0; /* the row's first value when g_ival[IT_RENDER] was read (the Output row moves it) */
-static void menu_render_read(void)
+/* the row's first value: the launch render, or 1080P at 4K output (upscale_live.inc: 1440 into 4K is not offered) */
+static int menu_render_top(void)
 {
-    const int size = flag_on("render-720") ? 2 : flag_on("render-1080") ? 1 : 0; /* MD_RENDER_VALS */
-    const int top = menu_render_top();
-    g_render_top_read = top;
-    g_ival[IT_RENDER] = top >= 0 && size > top && g_ival[IT_UPSCALER] == UPS_TAA ? size - top : 0; /* OFF: as launched */
+    const int top = menu_render_launch_top();
+    return top == 0 && g_ival[IT_UPSCALER] == UPS_TAA && menu_out_live() && g_out_pick == OUT_4K ? 1 : top;
 }
+/* the render and output picks -> the switches (upscale_live.inc applies them only with GAME TAA; kept while OFF, so
+ * GAME TAA again brings them back) */
 static void menu_render_write(void)
 {
-    const int top = g_render_top_read; /* the value's own row; read again below for an Output change */
-    if (top < 0 || g_ival[IT_UPSCALER] != UPS_TAA) /* no row, or greyed: the switches stay as they are */
-        return;
-    const int size = top + g_ival[IT_RENDER];
-    flag_set("render-1080", size == 1 && top == 0); /* the launch render (1440P) or 4K's first (1080P): no switch */
-    flag_set("render-720", size == 2);
-    menu_render_read();
+    const int launch_top = menu_render_launch_top();
+    if (launch_top >= 0)
+    {
+        flag_set("render-1080", g_render_size == 1 && launch_top == 0); /* the launch render itself: no switch */
+        flag_set("render-720", g_render_size == 2);
+    }
+    if (menu_out_live())
+        flag_set("output-4k", g_out_pick == OUT_4K);
 }
 
 /* ---- the rows <-> the switches ---- */
@@ -707,6 +828,7 @@ static void menu_read_switches(void)
     g_ival[IT_UIMASK] = flag_on("nouimask") ? UIM_OFF : flag_on("uimaskdebug") ? UIM_SHOW : UIM_ON;
     g_ival[IT_FLOW] = flag_on("flow100") ? 3 : flag_on("flow75") ? 2 : flag_on("flow50") ? 1 : 0;
     g_ival[IT_LSFGHDR] = flag_on("lsfg-hdr") ? 1 : 0;
+    g_ival[IT_ANTILAG] = flag_on("antilag") ? 1 : 0;
     g_ival[IT_OVERLAY] = (flag_on("stats") ? OVL_STATS : 0) | (flag_on("patch-fpscounter") ? OVL_GAME : 0);
     g_ival[IT_BLUR] = flag_on("patch-noblur") ? BLUR_OFF : BLUR_ON;
     g_ival[IT_SKIPINTRO] = flag_on("patch-skipintro") ? 1 : 0;
@@ -718,8 +840,8 @@ static void menu_read_switches(void)
     /* the output: 4K only with GAME TAA and /data/ps5-lsfg/output-4k (upscale_live.inc switches it through the game's
      * reset); otherwise the game's own 1440p */
     g_ival[IT_UPSCALER] = flag_on("upscaler-taa") ? UPS_TAA : UPS_OFF; /* OFF unless picked */
-    g_ival[IT_OUTPUT] = g_ival[IT_UPSCALER] == UPS_TAA && flag_on("output-4k") ? OUT_4K : OUT_1440;
-    menu_render_read();
+    g_out_pick = flag_on("output-4k") ? OUT_4K : OUT_1440;
+    g_render_size = flag_on("render-720") ? 2 : flag_on("render-1080") ? 1 : 0; /* MD_RENDER_VALS */
     mp_load_user();
 }
 /* the worker: the switches from the rows' values (a row showing OTHER / MIXED leaves its switches alone) */
@@ -775,6 +897,7 @@ static void menu_write_switches(void)
     flag_set("flow75", g_ival[IT_FLOW] == 2);
     flag_set("flow100", g_ival[IT_FLOW] == 3);
     flag_set("lsfg-hdr", g_ival[IT_LSFGHDR] == 1);
+    flag_set("antilag", g_ival[IT_ANTILAG] == 1); /* live: antilag_poll reads /data/ps5-lsfg/antilag */
     flag_set("stats", (g_ival[IT_OVERLAY] & OVL_STATS) != 0); /* at once (the menu thread follows the value) */
     /* the game patches: the one payload applies them at the next launch (native/one/patches.inc). GPU memory and the
      * close game fix are no menu rows any more: GPU memory goes on by itself where it is needed, the close fix is on
@@ -785,12 +908,7 @@ static void menu_write_switches(void)
     flag_set("noauto", g_ival[IT_AUTO] == 1);
     if (g_ival[IT_UPSCALER] != UPS_PSSR) /* live: upscale_live.inc puts its hook in / out */
         flag_set("upscaler-taa", g_ival[IT_UPSCALER] == UPS_TAA);
-    menu_render_write(); /* live: upscale_live.inc asks for the game's reset (the render as its row was read) */
-    if (g_ival[IT_UPSCALER] == UPS_TAA) /* the output, live; greyed (the switch kept) while OFF */
-    {
-        flag_set("output-4k", g_ival[IT_OUTPUT] == OUT_4K);
-        menu_render_read(); /* the Render row's first value follows the output */
-    }
+    menu_render_write(); /* live picks; never reread stale switches */
 }
 
 /* ---- 120 Hz output without the PS Patch System: the call its "120 Hz forced" makes (ps-patch-system,
@@ -845,15 +963,31 @@ static void menu_hz_bringup(int32_t handle)
 /* ---- the game's scePadReadState, through us ---- */
 typedef int32_t (*pad_read_fn)(int32_t, void *);
 static uint64_t g_mbtn_seen[31]; /* each button: the last read it was down at */
+/* a pick that goes through the game's reset (Render, Output, Upscaler OFF) takes our loop off the screen for 0.5 to
+ * 1.1 s, and the menu closed itself on every one (2026-12-03, TEST 3 on the Pro: 7 of 7). It stays open through such
+ * a gap: within 4 s of the last frame it was on, while a pick of the last 4 s or an Upscaling change still waits for
+ * its reset. The game still gets no buttons and presses still count; the menu is drawn again when our loop is back.
+ * A longer gap (the loop stopped, a layout the menu does not fit) closes it as before. */
+static volatile uint64_t g_menu_pick_t = 0; /* tsc of the last value change (menu_input) */
+static bool menu_gap_kept(uint64_t last, uint64_t now)
+{
+    if (!g_menu_open || !last || now < last || TSC_NS(last, now) >= 4000000000ull)
+        return false;
+    const uint64_t pick = g_menu_pick_t;
+    return (pick && pick <= now && TSC_NS(pick, now) < 4000000000ull) || menu_ups_state() == 1;
+}
 static void menu_input(uint32_t b, uint64_t now)
 {
-    /* a press: down now and not down at any read in the last 50 ms (an empty read in between is not a release) */
+    /* a press: down now and not down at any read in the last 150 ms (an empty read in between is not a release).
+     * The game reads the pad once a game frame, and in the city it delivers its frames ~50 ms apart every other
+     * frame (2026-12-02, base PS5, 2,932 gaps of 46..58 ms in one session): with a 50 ms window a button held
+     * across one such gap counted as a second press and the menu moved two rows. */
     uint32_t pressed = 0, recent = 0;
     for (int i = 0; i < 31; i++)
     {
         const uint32_t bit = 1u << i;
         const uint64_t seen = g_mbtn_seen[i];
-        const bool was = seen && seen <= now && TSC_NS(seen, now) < 50000000ull;
+        const bool was = seen && seen <= now && TSC_NS(seen, now) < 150000000ull;
         if (b & bit)
         {
             if (!was)
@@ -867,7 +1001,7 @@ static void menu_input(uint32_t b, uint64_t now)
     g_mpad_prev = b;
     const uint64_t last = g_menu_last_show;
     const bool live = last && (now < last || TSC_NS(last, now) < 300000000ull);
-    if (!live) /* our loop is not on screen (stopped, or not a layout the menu fits): no menu */
+    if (!live && !menu_gap_kept(last, now)) /* our loop is not on screen (stopped, or not a layout the menu fits) */
     {
         if (g_menu_open)
             g_menu_open = false, g_menu_change++;
@@ -970,7 +1104,12 @@ static void menu_input(uint32_t b, uint64_t now)
             g_ival[IT_RES] = next >= 10 ? next - 9 : 0;
         }
     }
+    if (id == IT_RENDER && g_render_top_shown >= 0) /* the size picked, from the row as it was shown */
+        g_render_size = g_render_top_shown + next < 3 ? g_render_top_shown + next : 2;
+    else if (id == IT_OUTPUT)
+        g_out_pick = next == OUT_4K ? OUT_4K : OUT_1440;
     g_menu_values++;
+    g_menu_pick_t = now; /* the menu stays open through the gap this pick may cause (menu_gap_kept) */
     menu_refresh();
 }
 /* this handle's buttons in, all handles' buttons out (those read in the last 0.1 s) */
@@ -994,6 +1133,7 @@ static uint32_t menu_pad_merge(int32_t handle, uint32_t b, uint64_t now)
 }
 static int32_t menu_pad_hook(int32_t handle, void *data)
 {
+    antilag_on_pad_pre(handle, g_menu_open);
     const int32_t rc = ((pad_read_fn)(uintptr_t)g_menu_orig_pad)(handle, data);
     g_menu_pad_calls++;
     if (rc != 0 || !data)
@@ -1584,18 +1724,16 @@ static void menu_poll(void)
     /* the presets follow the output (HDR on / off, the screen's 120 Hz found), and a preset saved; the Render
      * resolution row appears once its hook is in (the upscaler is hooked after the worker started) */
     const bool hdr = menu_hdr_now(), s120 = menu_screen_120();
-    static int render_top_seen = -1, upscaler_seen = -1, stuck_seen = 0, out_seen = -2;
-    const int render_top = menu_render_top(), upscaler = menu_upscaler_now(), stuck = menu_upscaler_stuck() ? 1 : 0;
+    static int render_top_seen = -1, upscaler_seen = -1, state_seen = 0, out_seen = -2;
+    static uint32_t sizes_seen = 0;
+    const int render_top = menu_render_top(), upscaler = menu_upscaler_now(), state = menu_ups_state();
     const int out = menu_out_now() + (menu_out_live() ? 8 : 0); /* the live output, as it switches */
-    const bool render_row =
-        render_top != render_top_seen || upscaler != upscaler_seen || stuck != stuck_seen || out != out_seen;
-    if (render_row)
-    {
-        render_top_seen = render_top, upscaler_seen = upscaler, stuck_seen = stuck, out_seen = out;
-        mpad_lock();
-        menu_render_read();
-        mpad_unlock();
-    }
+    const uint32_t sizes = menu_ups_sizes_key(); /* the render / output running now (the rows' "Now:" help) */
+    const bool render_row = render_top != render_top_seen || upscaler != upscaler_seen || state != state_seen ||
+                            out != out_seen || sizes != sizes_seen;
+    if (render_row) /* only drawn again: the values come from the picks (never from the switches, which a press made
+                     * just now may not have reached yet) */
+        render_top_seen = render_top, upscaler_seen = upscaler, state_seen = state, out_seen = out, sizes_seen = sizes;
     if (render_row || hdr != g_menu_facts_hdr || s120 != g_menu_facts_120)
     {
 

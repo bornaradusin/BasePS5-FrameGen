@@ -1,0 +1,40 @@
+{
+  "version": "v0.7.0",
+  "base_commit": "4f4262af9d014051b7d6708f194328b4967ca319",
+  "reviewed_upstream": "acffb49be0e30d745b3a3ecefc3d411daa6070d5",
+  "integration": "selective; six approved changes only",
+  "selected_changes": [
+    "Optional live Anti-Lag input pacing, OFF default, saved settings/presets",
+    "HSgod 181-cycle DYNAMIC weather with forecast RVA correction, rollback and inactive-method restoration",
+    "LSFG pipeline compilation inside existing 32 MiB compiler arena; larger-block reuse retained",
+    "150 ms menu press guard for uneven pacing",
+    "Live resolution selection retention, actual sizes, reset-gap menu retention, bounded retries/OFF recovery",
+    "UI-layer rediscovery after live resolution resets"
+  ],
+  "preserved": [
+    "One-pending-frame threshold near 60 Hz and prior 120 Hz limits",
+    "LSFG SDR default and existing saved choices",
+    "BASE 60: LSFG 30-to-60, 60% resolution, 80% draw distance, guard/sharpening/colour/Anti-Lag OFF",
+    "Flat /data/ps5-lsfg storage and quiet logging",
+    "Firmware profiles, loader retry policy, GPU memory patch and shader modules"
+  ],
+  "excluded": [
+    "L3+R3 GPU remapping and descriptor experiments",
+    "FSR3 fillfix/shadowmove",
+    "Tester flag cleanup and reset of saved visual preferences",
+    "Deep capture and replay tooling"
+  ],
+  "local_checks": {
+    "source_integration": "passed",
+    "host_regressions": "passed",
+    "embedded_shader_modules": 35,
+    "auto_and_manual_build": "passed",
+    "elf_structure_and_embedding": "passed",
+    "console_run": false
+  },
+  "weather_rvas": [
+    "0x053bb0f0",
+    "0x014e7421",
+    "0x014e749f"
+  ]
+}

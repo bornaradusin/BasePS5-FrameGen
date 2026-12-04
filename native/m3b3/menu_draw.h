@@ -34,7 +34,7 @@
 #define MD_TILE_TEXELS 16384u
 #define MD_BUF_TPR 30u /* tiles in a display-buffer row (3840 / 128) */
 #ifndef MD_VERSION
-#define MD_VERSION "V0.6.0"
+#define MD_VERSION "V0.7.0"
 #endif
 #ifndef G6_FSR3
 #define G6_FSR3 1 /* PC menu_preview.cpp builds without g6_build_config.h */
@@ -71,6 +71,7 @@ enum
     IT_RENDER,  /* upscaling: the render resolution, live */
     IT_UPSCALE, /* the main page: -> the upscaling page */
     IT_UPSCALER, /* upscaling: the upscaler the game uses (MD_UPS_*) */
+    IT_ANTILAG,  /* tuning: optional pre-input pacer (/data/ps5-lsfg/antilag) */
     IT_COUNT
 };
 /* the rows' values (a row's last name, past the ones a press steps through, is shown only: switches set by hand that
@@ -173,7 +174,7 @@ static const md_item MD_IT[IT_COUNT] = {
      "FidelityFX RCAS sharpening on real & generated frames.\nSkips HUD elements. Applies at once (SDR + HDR)."},
     {"☀", "Color & contrast", 4, {"OFF", "SUBTLE", "VIVID", "CINEMA"},
      "Vibrance & highlight-safe contrast in the RCAS pass.\nApplies at once (SDR + HDR; free when RCAS is on)."},
-    {"☰", "Tuning", 0, {}, "The HUD, scene changes, the character guard, LSFG’s\nsettings - and saving your own preset."},
+    {"☰", "Tuning", 0, {}, "The HUD, Anti-Lag, scene changes, character guard, LSFG\nsettings - and saving your own preset."},
     {"⚙", "Game patches", 0, {}, "Resolution, overlay, blur, intro, weather, auto-launch\nand your own XML patches: no PS Patch System needed."},
     {"▣", "HUD", 3, {"DETECT", "ALWAYS", "SOFT", "OTHER"}, ""}, /* help: MD_HUD_HELP */
     {"▦", "UI masks", 3, {"ON", "OFF", "SHOW"},
@@ -213,6 +214,8 @@ static const md_item MD_IT[IT_COUNT] = {
      "Below the output, the game’s TAA upscales: more fps, a\nsofter picture. Applies at once (a short hitch)."},
     {"▦", "Upscaling", 0, {}, "The game’s upscaler, its output (1440p / 4K) and the\nresolution it renders at."},
     {"✦", "Upscaler", MD_UPS_PICK, {}, ""}, /* values and help: MD_UPS_NAMES / MD_UPS_HELP (md_page_set) */
+    {"⚡", "Anti-Lag", 2, {"OFF", "ON"},
+     "Paces controller input just before GPU/frame deadlines\nOptional input pacing. Applies at once."},
 };
 /* the Render resolution row's values, the highest first: the row starts at the one the game launched with */
 static const char *const MD_RENDER_VALS[3] = {"1440P", "1080P", "720P"};
@@ -241,9 +244,14 @@ static const char *const MD_OUT_HELP[2][2] = {
      "Back to 1440p at the game’s next reset (a moment).\nStays at 4K if the game cannot reset now."},
     {"The game’s TAA upscales to 3840x2160 from 1080p or\n720p below. Applies at once. Costs GPU time.",
      "4K at the game’s next reset (a moment). The render\ngoes to 1080p. Costs GPU time."}};
-/* the Output row greyed: Upscaler OFF (or the game did not launch at its own 1440p) */
+/* the Output row greyed: Upscaler OFF */
 static const char *const MD_OUT_OFF_HELP =
     "Output stays at the launch resolution. For 4K,\nlaunch with QUALITY 1440P, then pick GAME TAA.";
+/* ... the game did not launch at its own 1440p (Launch resolution), or its upscaler is not hooked */
+static const char *const MD_OUT_NOLIVE_HELP =
+    "4K output needs the game’s own 1440p launch: Launch\nresolution QUALITY 1440P (Game patches).";
+/* ... PSSR runs */
+static const char *const MD_OUT_PSSR_HELP = "PSSR upscales to the game’s own output.\nShown only.";
 
 /* what the pages are built from */
 struct md_state
@@ -258,6 +266,9 @@ struct md_state
     bool render_off; /* the Render resolution row greyed: Upscaler OFF */
     bool out_off;    /* the Output row greyed: Upscaler OFF, or no live output */
     bool ups_stuck;  /* Upscaler OFF picked, but the hook stays in until the next launch (upscale_live.inc) */
+    bool ups_greyed; /* the Upscaler row can change nothing (no live upscaler, or another launch render) */
+    /* when set (menu.inc, with what runs now): the Upscaler and Render rows' help, the greyed Output row's help */
+    const char *ups_help = nullptr, *render_help = nullptr, *out_off_help = nullptr;
 };
 /* pages 0-2: the rows that apply now (md_build_pages), with the item each one is */
 static md_item g_md_rows[MD_PAGES][MD_MAX_ITEMS];
@@ -290,7 +301,7 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
             const int o = v == OUT_4K ? OUT_4K : OUT_1440;
             it.help = MD_OUT_HELP[o][s.out_now >= 0 && s.out_now != o];
             if (s.out_off) {
-                it.greyed = true; it.help = MD_OUT_OFF_HELP; it.vals[0] = "AS LAUNCHED";
+                it.greyed = true; it.help = s.out_off_help ? s.out_off_help : MD_OUT_OFF_HELP; it.vals[0] = "AS LAUNCHED";
             }
         }
         else if (id == IT_RENDER)
@@ -301,12 +312,18 @@ static void md_page_set(int page, const int *ids, int n, const md_state &s)
                 it.vals[j] = j < it.nvals ? (j == 0 ? "AS LAUNCHED" : MD_RENDER_VALS[top + j]) : nullptr;
             if (s.render_off)
                 it.greyed = true, it.help = MD_RENDER_OFF_HELP;
+            else if (s.render_help)
+                it.help = s.render_help;
         }
         else if (id == IT_UPSCALER) /* the ones past MD_UPS_PICK: shown only */
         {
             for (int j = 0; j < MD_MAX_VALS; j++)
                 it.vals[j] = j < UPS_COUNT ? MD_UPS_NAMES[j] : nullptr;
-            it.help = v == UPS_OFF && s.ups_stuck ? MD_UPS_STUCK_HELP : MD_UPS_HELP[v >= 0 && v < UPS_COUNT ? v : UPS_OFF];
+            it.help = s.ups_help                  ? s.ups_help
+                      : v == UPS_OFF && s.ups_stuck ? MD_UPS_STUCK_HELP
+                                                    : MD_UPS_HELP[v >= 0 && v < UPS_COUNT ? v : UPS_OFF];
+            if (s.ups_greyed)
+                it.greyed = true;
         }
         g_md_rows[page][i] = it;
         g_md_rowid[page][i] = id;
@@ -333,6 +350,7 @@ static void md_build_pages(const md_state &s)
         tuning[n++] = IT_FLOW;
     if (gen == GEN_LSFG && s.hdr)
         tuning[n++] = IT_LSFGHDR;
+    tuning[n++] = IT_ANTILAG;
     tuning[n++] = IT_SAVE;
     md_page_set(0, MAIN, (int)(sizeof(MAIN) / sizeof(MAIN[0])), s);
     md_page_set(1, tuning, n, s);
