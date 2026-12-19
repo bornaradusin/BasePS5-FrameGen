@@ -1175,6 +1175,7 @@ struct menu_pic
 static menu_pic g_mpic = {nullptr, {}, {}, {}, -1, -1}; /* the menu */
 static menu_pic g_spic = {nullptr, {}, {}, {}, -1, -1}; /* the stats overlay */
 static volatile int g_mstat_real = -1, g_mstat_gen = -1; /* fps for the status chips and the overlay; -1 measuring */
+static volatile int g_mstat_ms10 = -1; /* the time between two shown frames, everything in it, in 0.1 ms; -1 measuring */
 static volatile uint32_t g_mstat_seq = 0;
 static uint64_t g_mstat_t = 0, g_mstat_real0 = 0, g_mstat_gen0 = 0;
 static int g_mthread_rc = -99;
@@ -1440,6 +1441,7 @@ static void stats_sample(md_stats_view &v)
 {
     v.real_fps = g_mstat_real;
     v.total_fps = g_mstat_real >= 0 && g_mstat_gen >= 0 ? g_mstat_real + g_mstat_gen : -1;
+    v.total_ms10 = g_mstat_ms10;
     v.cpu_c = v.gpu_c = v.cpu_pct = v.gpu_mhz = v.fan_pct = v.power_w = -1;
     char why[256] = "from the auto-launcher's readings";
     if (!stats_from_file(v))
@@ -1599,7 +1601,7 @@ static void menu_status(uint64_t real_flips, uint64_t gen_shown)
     if (!g_menu_open && !menu_stats_on())
     {
         g_mstat_t = 0;
-        g_mstat_real = g_mstat_gen = -1;
+        g_mstat_real = g_mstat_gen = g_mstat_ms10 = -1;
         return;
     }
     const uint64_t now = tsc();
@@ -1614,6 +1616,8 @@ static void menu_status(uint64_t real_flips, uint64_t gen_shown)
     const double s = (double)ns / 1e9;
     g_mstat_real = (int)((double)(real_flips - g_mstat_real0) / s + 0.5);
     g_mstat_gen = (int)((double)(gen_shown - g_mstat_gen0) / s + 0.5);
+    const uint64_t shown = (real_flips - g_mstat_real0) + (gen_shown - g_mstat_gen0);
+    g_mstat_ms10 = shown ? (int)((double)ns / 1e5 / (double)shown + 0.5) : -1;
     g_mstat_seq++;
     g_mstat_t = now, g_mstat_real0 = real_flips, g_mstat_gen0 = gen_shown;
 }

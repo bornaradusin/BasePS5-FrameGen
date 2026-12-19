@@ -141,7 +141,7 @@ int main(int argc, char **argv)
     uint16_t *scv = (uint16_t *)aligned_alloc(64, (size_t)MS_W * MS_H * 8u);
     uint32_t *scol = (uint32_t *)aligned_alloc(64, (size_t)MS_TW * MS_TH * MD_TILE_TEXELS * 4u);
     uint8_t *salpha = (uint8_t *)aligned_alloc(64, (size_t)MS_TW * MS_TH * MD_TILE_TEXELS);
-    const md_stats_view sv = {40, 120, 63, 71, 47, 2230, 38, 186};
+    const md_stats_view sv = {40, 120, 83, 63, 71, 47, 2230, 38, 186};
     t0 = std::chrono::steady_clock::now();
     md_render_stats(scv, sv);
     md_convert(scv, scol, salpha, v.hdr, MS_W, MS_H);

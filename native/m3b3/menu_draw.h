@@ -188,7 +188,7 @@ static const md_item MD_IT[IT_COUNT] = {
     {"☀", "LSFG in HDR", 2, {"OFF", "ON"}, "Lets LSFG run with HDR output.\nExperimental: tested on a base PS5 only."},
     {"✚", "Save as preset", 0, {}, ""}, /* help from md_state */
     {"▤", "Overlay", 4, {"OFF", "STATS", "GAME FPS", "BOTH"},
-     "STATS: real & total fps, temperatures, clocks (at once).\nGAME FPS: the game’s own counter (next launch)."},
+     "STATS: fps and frame time of all that’s shown, temperatures, clocks (at once).\nGAME FPS: the game’s own counter (next launch)."},
     {"≈", "Motion blur", 2, {"ON", "OFF"}, "OFF: no blur smearing the generated frames.\nApplies at the next launch."},
     {"⇥", "Skip intro logos", 2, {"OFF", "ON"},
      "Skips the logo movie at startup (ZiZc3’s patch).\nApplies at the next launch."},
@@ -814,9 +814,9 @@ static void md_render(uint16_t *cv, const md_view &v)
     md_text(cv, MF_FOOT, MD_W - L - hw_ + 24.f, yf, hint, md_rgb{160, 168, 196}, 2.f);
 }
 
-/* ---- the stats overlay (top left): small text only - real and total fps, CPU temperature and use, GPU temperature
+/* ---- the stats overlay (top left): small text only - fps and frame time, CPU temperature and use, GPU temperature
  * and clock, fan. The sensors are read the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them (menu.inc); the fps are
- * our own counts: real = the game's frames shown, total = everything shown (real + generated). ---- */
+ * our own counts: everything shown, the game's frames and the generated ones. ---- */
 #define MS_W 384
 #define MS_H 256
 #define MS_TX0 0u /* the region's first tile: the top-left corner */
@@ -826,6 +826,7 @@ static void md_render(uint16_t *cv, const md_view &v)
 struct md_stats_view
 {
     int real_fps, total_fps; /* < 0: measuring */
+    int total_ms10;          /* the time per shown frame (game, frame generation, waiting), 0.1 ms; < 0: measuring */
     int cpu_c, gpu_c;        /* temperatures (C); < 0: not available */
     int cpu_pct;             /* CPU use over all 8 cores; < 0: not available */
     int gpu_mhz;             /* GPU clock; < 0: not available */
@@ -860,13 +861,17 @@ static void md_render_stats(uint16_t *cv, const md_stats_view &v)
     const float x0 = 24.f, gap = 9.f, line = 34.f; /* a small margin from the screen's corner */
     char s[32];
     float y = 18.f;
-    /* 40 REAL   120 TOTAL */
-    md_num(s, sizeof(s), v.real_fps, "");
-    float x = md_stext(cv, x0, y, s, VAL) + gap;
-    x = md_stext(cv, x, y, "REAL", LABEL) + 3.f * gap;
+    /* 120 FPS   8.3 MS: everything shown (the game's frames and the generated ones), as it is with frame
+     * generation on or off */
     md_num(s, sizeof(s), v.total_fps, "");
+    float x = md_stext(cv, x0, y, s, VAL) + gap;
+    x = md_stext(cv, x, y, "FPS", LABEL) + 3.f * gap;
+    if (v.total_ms10 < 0)
+        snprintf(s, sizeof(s), "--");
+    else
+        snprintf(s, sizeof(s), "%d.%d", v.total_ms10 / 10, v.total_ms10 % 10);
     x = md_stext(cv, x, y, s, VAL) + gap;
-    md_stext(cv, x, y, "TOTAL", LABEL);
+    md_stext(cv, x, y, "MS", LABEL);
     /* the rows in three columns: label, temperature / duty, use / clock */
     const float c1 = x0 + 80.f, c2 = c1 + 96.f;
     /* CPU 63°C 47% */

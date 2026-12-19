@@ -163,8 +163,9 @@ the rows match, CUSTOM when they match none, STOCK at the shipped defaults. Text
 (`third_party/dejavu-fonts/LICENSE`). To see the menu on a PC with the console's own drawing code:
 `python3 native/m3b3/menu_preview.py <frame.png> <out-prefix>` (WSL; SDR and HDR).
 
-**Stats overlay** (the menu's **Game patches** > **Overlay**): small text in the top-left corner - real and total fps (our
-own counts: the game's frames shown, and everything shown), CPU temperature and use, GPU temperature and clock, fan
+**Stats overlay** (the menu's **Game patches** > **Overlay**): small text in the top-left corner - fps and frame time (our
+own counts of everything shown: the game's frames and the generated ones, so as it is with frame generation on or
+off), CPU temperature and use, GPU temperature and clock, fan
 duty. The sensors are read by the auto-launcher's process, the way PrefBar (X1NONs/PrefBar, GPL-3.0) reads them: the
 game process may not call them. No GPU-usage reading is exposed, so the GPU clock is shown.
 
