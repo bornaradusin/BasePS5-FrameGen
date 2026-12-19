@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[2]
 out=root/'release-dist';out.mkdir(exist_ok=True)
 for name in ['BasePS5-FrameGen.elf','BasePS5-FrameGen-Manual.elf']:shutil.copy2(root/'dist'/name,out/name)
 for name in ['README.md','LICENSE']:shutil.copy2(root/name,out/name)
-shutil.copy2(root/'docs/v0.7.0-release-notes.md',out/'RELEASE-NOTES.md')
+shutil.copy2(root/'docs/v0.7.1-release-notes.md',out/'RELEASE-NOTES.md')
 shutil.copy2(root/'native/m3b3/fsr3/README.md',out/'AMD-NOTICE.md')
 archive=subprocess.check_output(['git','archive','--format=tar','--prefix=BasePS5-FrameGen/','HEAD'],cwd=root)
 with tarfile.open(fileobj=io.BytesIO(archive)) as t:

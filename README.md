@@ -1,6 +1,6 @@
 # BasePS5-FrameGen
 
-**Current release: v0.7.0**
+**Current release: v0.7.1**
 
 Frame generation and in-game visual controls for a **jailbroken PS5**, based on [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg). Version 0.7.0 adds selected upstream improvements for input pacing, weather, LSFG startup, the menu and live resolution switching, adapted for this project's visual controls and single-folder setup.
 
@@ -111,6 +111,10 @@ Everything stays in **`/data/ps5-lsfg/`**:
 - Useful loader/error/crash logs, including **`fg-loader-prev.txt`**.
 
 No preset subfolder is created. Option switches are empty files. Verbose diagnostic/status output remains suppressed, and the previous false-start popup and deliberate one-launch skip remain removed.
+
+## New in v0.7.1
+
+**Lighter while it waits.** With the automatic launcher on, the payload waiting for the game no longer scans every running program about 33 times a second while you play other games or use the console. It scans quickly only for 10 seconds after a program starts (as the game does), and otherwise about twice a second, so it still catches the game at launch. Nothing else changes.
 
 ## New in v0.7.0
 

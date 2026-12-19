@@ -24,7 +24,7 @@ for p in [auto,manual,module]:
 assert embedded(auto,'g_payload','g_payload_end')==manual.read_bytes()
 assert embedded(manual,'_binary_vk_bin_start','_binary_vk_bin_end')==module.read_bytes()
 b=module.read_bytes()
-assert b'V0.7.0' in b and b'V0.6.0' not in b
+assert b'V0.7.1' in b and b'V0.7.0' not in b
 assert b'/data/ps5-lsfg/antilag' in b
 assert b'/data/ps5-framegen-logs/' not in b and b'/data/ps5-fg-antilag' not in b
 assert b'Frame generation did not start properly last time' not in auto.read_bytes()

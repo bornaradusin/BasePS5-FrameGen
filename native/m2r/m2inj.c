@@ -96,7 +96,37 @@ static void raise_rights(void) {
         (void)kernel_set_ucred_caps(self, caps);
     }
 }
+/* Whether a scan of every process can find something new. Waiting for the launch, the payload looks for the game every
+ * POLL_MS, and a scan asks each process for its app info: tens of thousands of calls a minute while other games run.
+ * The game is a new process, so a scan is due when one has started (kern.lastpid moved) in the last 10 s, and at
+ * least every 500 ms regardless, in case a new process is missed. Without kern.lastpid every scan is due, as before. */
+static int proc_scan_due(void) {
+    static int last_pid = -1;
+    static struct timespec changed, scanned;
+    struct timespec now;
+    int pid = 0;
+    size_t len = sizeof(pid);
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long now_ms = (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+    const long long changed_ms = (long long)changed.tv_sec * 1000 + changed.tv_nsec / 1000000;
+    const long long scanned_ms = (long long)scanned.tv_sec * 1000 + scanned.tv_nsec / 1000000;
+    int due = sysctlbyname("kern.lastpid", &pid, &len, NULL, 0) != 0 || len != sizeof(pid);
+    if (!due && pid != last_pid) {
+        last_pid = pid;
+        changed = now;
+        due = 1;
+    }
+    due |= now_ms - changed_ms < 10000 || now_ms - scanned_ms >= 500;
+    if (due)
+        scanned = now;
+    return due;
+}
 static pid_t find_game(void) {
+    static pid_t last_found;
+    /* the game seen last time is checked every time: its end must be seen */
+    if (last_found <= 0 && !proc_scan_due())
+        return 0;
+    last_found = 0;
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
     size_t len = 0;
     if (sysctl(mib, 4, NULL, &len, NULL, 0) != 0 || len == 0)
@@ -121,6 +151,7 @@ static pid_t find_game(void) {
         p += ki->ki_structsize;
     }
     free(buf);
+    last_found = found;
     return found;
 }
 /* While no PPSA38500 game is found: name what does run, once per title ID - a game under another title ID (another
