@@ -1,0 +1,70 @@
+name: Publish v0.7.1
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-v071.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: framegen-release-v071
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang-19 lld-19 llvm-19 llvm-19-dev g++ zlib1g-dev unzip spirv-tools glslang-tools python3-pil python3-numpy
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+      - name: Check reviewed source and run regressions
+        run: python3 .github/scripts/check-host.py
+      - name: Note the source commit
+        run: echo "SOURCE_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Prepare pinned dependencies
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/Swordpdf/PS5SX2.git "$RUNNER_TEMP/PS5SX2"
+          git -C "$RUNNER_TEMP/PS5SX2" sparse-checkout set ps5/proto/native/tooling ps5/coreorbis/orbis-shims 3rdparty/vulkan/include
+          git -C "$RUNNER_TEMP/PS5SX2" checkout 6ca7271e90ae0b7907d602fdd2543ba1796edfb6
+          CXX=g++ PS5_CLANG=$(command -v clang) LLD=$(command -v ld.lld) bash toolchain/setup.sh
+          chmod +x toolchain/sdk285/bin/* toolchain/ps5-payload-sdk/bin/*
+      - name: Build both payloads from the committed source
+        env:
+          CXX: g++
+          G6_PROF: '0'
+        run: |
+          export PS5SX2="$RUNNER_TEMP/PS5SX2"
+          export PS5_PAYLOAD_SDK="$GITHUB_WORKSPACE/toolchain/ps5-payload-sdk"
+          export LLVM_CONFIG=$(command -v llvm-config)
+          bash build-baseps5.sh > "$RUNNER_TEMP/framegen-build.log" 2>&1 || { tail -100 "$RUNNER_TEMP/framegen-build.log"; exit 1; }
+          tail -10 "$RUNNER_TEMP/framegen-build.log"
+      - name: Verify the built payloads and exact source tree
+        run: |
+          python3 .github/scripts/check-source.py
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import getpass, subprocess
+          subprocess.run(['python3','native/one/scrub.py','/tmp/g6mod/lsfg/mod-native.elf','/tmp/framegen-module.elf',getpass.getuser()],check=True)
+          PYCODE
+          python3 .github/scripts/verify-release.py dist/BasePS5-FrameGen.elf dist/BasePS5-FrameGen-Manual.elf /tmp/framegen-module.elf
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python3 .github/scripts/package-release.py
+      - name: Publish the normal latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.7.1 --draft --target "$SOURCE_COMMIT" --title 'v0.7.1 — lighter while waiting for the game' --notes-file docs/v0.7.1-release-notes.md
+          gh release upload v0.7.1 release-dist/BasePS5-FrameGen.elf release-dist/BasePS5-FrameGen-Manual.elf release-dist/BasePS5-FrameGen-source.tar.xz release-dist/BasePS5-FrameGen-source.zip release-dist/BasePS5-FrameGen-Auto.zip release-dist/BasePS5-FrameGen-Manual.zip release-dist/SHA256SUMS.txt
+          # Verify the files GitHub actually serves before publishing.
+          mkdir "$RUNNER_TEMP/framegen-release-check"
+          gh release download v0.7.1 --dir "$RUNNER_TEMP/framegen-release-check"
+          (cd "$RUNNER_TEMP/framegen-release-check" && sha256sum -c SHA256SUMS.txt)
+          gh release edit v0.7.1 --draft=false --prerelease=false --latest
+          gh release view v0.7.1 --json url,isDraft,isPrerelease,tagName,assets
