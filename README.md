@@ -5,6 +5,7 @@
 Frame generation and in-game visual controls for a **jailbroken PS5**, based on [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg). Version 0.7.0 adds selected upstream improvements for input pacing, weather, LSFG startup, the menu and live resolution switching, adapted for this project's visual controls and single-folder setup.
 
 [Download the release](https://github.com/bornaradusin/BasePS5-FrameGen/releases)
+
 <p align="right">
   <a href="https://www.buymeacoffee.com/bornaradusin">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="140">
