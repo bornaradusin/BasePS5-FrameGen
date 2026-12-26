@@ -9,7 +9,8 @@ Frame generation and in-game visual controls for a **jailbroken PS5**, based on 
 <p align="right">
   <a href="https://www.buymeacoffee.com/bornaradusin">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="140">
-  </a>
+  </a><br>
+  <sub>☕ All support goes to the Claude subscription and other costs that keep these projects going. Every coffee helps keep the updates coming. Thank you!</sub>
 </p>
 
 ## Requirements
